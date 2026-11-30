@@ -29,6 +29,9 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            // WM_CLASS must equal the desktop entry's StartupWMClass so the shell ties the window to its
+            // launcher: correct dock icon and window grouping.
+            .With(new X11PlatformOptions { WmClass = "bitbrushlx" })
             .WithInterFont()
             .LogToTrace();
 }
