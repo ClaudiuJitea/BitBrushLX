@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#18D8F0"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="paint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0277BD"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3.5" flood-color="#002B4D" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Outer LX-style squircle -->
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bg)"/>
+
+  <!-- Inner white dog-eared page card -->
+  <g filter="url(#cardShadow)">
+    <path d="M40 21 H83 L98 36 V97 Q98 107 88 107 H40 Q30 107 30 97 V31 Q30 21 40 21 Z" fill="#FFFFFF"/>
+    <path d="M83 21 V32 Q83 36 87 36 H98 Z" fill="#E6ECF5"/>
+  </g>
+
+  <!-- Angled paintbrush + paint swoop -->
+  <path d="M61 52 L79.5 34.5 C81.2 32.9 83.8 35.4 82.1 37.1 L64.5 55.5 Z" fill="#1E2430"/>
+  <path d="M58.4 54.6 L61 52 L64.5 55.5 L61.9 58.1 Z" fill="#1E2430"/>
+  <path d="M58 55.2 C54.5 55.5 52.8 59.8 49.5 61.5 C53.8 63.4 59.8 61.8 60.8 57.8 Z" fill="url(#paint)"/>
+  <path d="M48 64.5 C55.5 68.2 66.5 63.5 74.5 60.8 C78 59.6 81.2 60.8 82.2 62.6 C76.5 61.8 69.5 65.5 61.5 67.2 C55.5 68.5 50.2 66.8 48 64.5 Z" fill="url(#paint)"/>
+
+  <!-- Bold two-tone geometric LX mark -->
+  <path d="M43 72 H49.6 V91.2 H60.5 V96.8 H43 Z" fill="#1E2430"/>
+  <path d="M61.8 72 H69.2 L74.2 80.3 L79.2 72 H86.4 L77.8 84.3 L86.8 96.8 H79.3 L74.1 88.2 L68.8 96.8 H61.5 L70.5 84.3 Z" fill="#0284C7"/>
+</svg>

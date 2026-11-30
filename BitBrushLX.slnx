@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/bench/">
+    <Project Path="bench/BitBrush.Bench/BitBrush.Bench.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/BitBrush.SamplePlugin/BitBrush.SamplePlugin.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/BitBrush.App/BitBrush.App.csproj" />
+    <Project Path="src/BitBrush.Core/BitBrush.Core.csproj" />
+    <Project Path="src/BitBrush.History/BitBrush.History.csproj" />
+    <Project Path="src/BitBrush.Imaging/BitBrush.Imaging.csproj" />
+    <Project Path="src/BitBrush.IO/BitBrush.IO.csproj" />
+    <Project Path="src/BitBrush.Plugins.Abstractions/BitBrush.Plugins.Abstractions.csproj" />
+    <Project Path="src/BitBrush.Tools/BitBrush.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BitBrush.App.Tests/BitBrush.App.Tests.csproj" />
+    <Project Path="tests/BitBrush.Core.Tests/BitBrush.Core.Tests.csproj" />
+    <Project Path="tests/BitBrush.Imaging.Tests/BitBrush.Imaging.Tests.csproj" />
+    <Project Path="tests/BitBrush.IO.Tests/BitBrush.IO.Tests.csproj" />
+    <Project Path="tests/BitBrush.Tools.Tests/BitBrush.Tools.Tests.csproj" />
+  </Folder>
+</Solution>

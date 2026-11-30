@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>BitBrush.Plugins</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BitBrush.Core\BitBrush.Core.csproj" />
+    <ProjectReference Include="..\BitBrush.Imaging\BitBrush.Imaging.csproj" />
+    <ProjectReference Include="..\BitBrush.IO\BitBrush.IO.csproj" />
+  </ItemGroup>
+</Project>

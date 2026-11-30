@@ -1,0 +1,103 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using BitBrush.Imaging;
+using BitBrush.IO;
+
+namespace BitBrush.Plugins;
+
+/// <summary>
+/// Public BitBrushLX plugin API for effect and file-type plugins.
+/// </summary>
+public interface IBitBrushPlugin
+{
+    string Id { get; }
+    string Name { get; }
+    string Version { get; }
+    string Author { get; }
+}
+
+public interface IEffectPlugin : IBitBrushPlugin
+{
+    IEnumerable<IEffect> CreateEffects();
+}
+
+public interface IFileTypePlugin : IBitBrushPlugin
+{
+    IEnumerable<IFileType> CreateFileTypes();
+}
+
+public sealed class PluginLoadError
+{
+    public required string Path { get; init; }
+    public required string Message { get; init; }
+}
+
+public sealed class PluginLoadResult
+{
+    public List<IBitBrushPlugin> Plugins { get; } = new();
+    public List<PluginLoadError> Errors { get; } = new();
+}
+
+/// <summary>
+/// Discovers and loads plugins from per-user directories using a collectible AssemblyLoadContext.
+/// Dependencies beside the plugin resolve through the context; framework assemblies are shared.
+/// </summary>
+public sealed class PluginLoader
+{
+    private readonly List<AssemblyLoadContext> _contexts = new();
+
+    public PluginLoadResult LoadFromDirectories(IEnumerable<string> directories)
+    {
+        var result = new PluginLoadResult();
+        foreach (var directory in directories)
+        {
+            if (!Directory.Exists(directory)) continue;
+            foreach (var file in Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly))
+            {
+                LoadAssembly(file, result);
+            }
+        }
+        return result;
+    }
+
+    private void LoadAssembly(string path, PluginLoadResult result)
+    {
+        try
+        {
+            var context = new PluginLoadContext(path);
+            _contexts.Add(context);
+            var assembly = context.LoadFromAssemblyPath(Path.GetFullPath(path));
+            bool found = false;
+            foreach (var type in assembly.GetTypes())
+            {
+                if (type.IsAbstract || !typeof(IBitBrushPlugin).IsAssignableFrom(type)) continue;
+                if (Activator.CreateInstance(type) is IBitBrushPlugin plugin)
+                {
+                    result.Plugins.Add(plugin);
+                    found = true;
+                }
+            }
+            if (!found) result.Errors.Add(new PluginLoadError { Path = path, Message = "No IBitBrushPlugin implementation found." });
+        }
+        catch (Exception ex)
+        {
+            result.Errors.Add(new PluginLoadError { Path = path, Message = ex.Message });
+        }
+    }
+
+    private sealed class PluginLoadContext : AssemblyLoadContext
+    {
+        private readonly AssemblyDependencyResolver _resolver;
+
+        public PluginLoadContext(string pluginPath) : base(isCollectible: true)
+        {
+            _resolver = new AssemblyDependencyResolver(pluginPath);
+        }
+
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            string? path = _resolver.ResolveAssemblyToPath(assemblyName);
+            return path is null ? null : LoadFromAssemblyPath(path);
+        }
+    }
+}

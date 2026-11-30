@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>BitBrush.Tools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BitBrush.Core\BitBrush.Core.csproj" />
+    <ProjectReference Include="..\BitBrush.History\BitBrush.History.csproj" />
+  </ItemGroup>
+</Project>

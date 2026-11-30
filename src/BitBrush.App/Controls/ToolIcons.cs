@@ -1,0 +1,490 @@
+using Avalonia;
+using Avalonia.Collections;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Media;
+using Path = Avalonia.Controls.Shapes.Path;
+
+namespace BitBrush.App.Controls;
+
+/// <summary>
+/// Handcrafted 24x24 vector icon factory for tools, panel headers, and toolbar actions.
+/// Shapes use style classes (icon-stroke, icon-fill, icon-accent, icon-accent-stroke, icon-soft)
+/// so they adapt automatically to Dark/Light themes and active button states.
+/// </summary>
+public static class ToolIcons
+{
+    // Design system: 24-unit grid with a 2-unit margin; tools use one 1.75 stroke weight, round caps and joins;
+    // the neutral line work carries the shape, one accent element marks what the tool acts with, and the soft fill
+    // is used only to suggest an area (selections, lenses). Geometry is original to this project.
+    private const double T = 1.75;
+
+    public static Control CreateToolIcon(string id, double size = 19)
+    {
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        var c = canvas.Children;
+        switch (id)
+        {
+            case "rect-select":
+                c.Add(SoftRect(4, 5, 16, 14, 1));
+                c.Add(DashedRect(4, 5, 16, 14, 1, T));
+                c.Add(AccentStrokePath("M 4 8.5 V 5 H 7.5 M 16.5 5 H 20 V 8.5 M 20 15.5 V 19 H 16.5 M 7.5 19 H 4 V 15.5", 2.0));
+                break;
+
+            case "ellipse-select":
+                c.Add(SoftEllipse(12, 12, 8.5, 7));
+                c.Add(DashedEllipse(12, 12, 8.5, 7, T));
+                // Accent arcs lie exactly on the ellipse (t = 200°..240° and 20°..60°).
+                c.Add(AccentStrokePath("M 4.01 9.61 A 8.5 7 0 0 1 7.75 5.94 M 19.99 14.39 A 8.5 7 0 0 1 16.25 18.06", 2.0));
+                break;
+
+            case "lasso-select":
+                c.Add(SoftPath("M 12 4 C 17.2 4 20.5 6.6 20.5 9.8 C 20.5 13 16.8 15.4 12 15.4 C 7.2 15.4 3.5 13 3.5 9.8 C 3.5 6.6 6.8 4 12 4 Z"));
+                c.Add(DashedPath("M 12 4 C 17.2 4 20.5 6.6 20.5 9.8 C 20.5 13 16.8 15.4 12 15.4 C 7.2 15.4 3.5 13 3.5 9.8 C 3.5 6.6 6.8 4 12 4 Z", T));
+                c.Add(AccentStrokePath("M 8.4 14.8 C 7.4 16.8 8 18.8 10 19.5 C 11.4 20 12.2 20.8 12 21.8", T));
+                c.Add(AccentDot(8.5, 14.8, 1.7));
+                break;
+
+            case "magic-wand":
+                c.Add(StrokePath("M 4 20 L 14 10", 2.0));
+                c.Add(AccentStrokePath("M 12.6 11.4 L 15.4 8.6", 2.8));
+                c.Add(AccentPath("M 18 2.2 Q 18.45 5.05 21.3 5.5 Q 18.45 5.95 18 8.8 Q 17.55 5.95 14.7 5.5 Q 17.55 5.05 18 2.2 Z"));
+                c.Add(FillPath("M 9 3 Q 9.3 4.7 11 5 Q 9.3 5.3 9 7 Q 8.7 5.3 7 5 Q 8.7 4.7 9 3 Z"));
+                c.Add(FillPath("M 19.5 12 Q 19.8 13.7 21.5 14 Q 19.8 14.3 19.5 16 Q 19.2 14.3 17.5 14 Q 19.2 13.7 19.5 12 Z"));
+                break;
+
+            case "move-pixels":
+                c.Add(StrokePath("M 12 3 V 21 M 3 12 H 21 M 9 6 L 12 3 L 15 6 M 9 18 L 12 21 L 15 18 M 6 9 L 3 12 L 6 15 M 18 9 L 21 12 L 18 15", T));
+                c.Add(AccentDot(12, 12, 2.6));
+                break;
+
+            case "move-selection":
+                c.Add(DashedPath("M 13.5 8 V 5 A 1.5 1.5 0 0 0 12 3.5 H 5 A 1.5 1.5 0 0 0 3.5 5 V 12 A 1.5 1.5 0 0 0 5 13.5 H 8", T));
+                c.Add(AccentPath("M 10 10 L 20.5 14 L 16.1 15.6 L 14.5 20 Z"));
+                c.Add(StrokePath("M 10 10 L 20.5 14 L 16.1 15.6 L 14.5 20 Z", 1.4));
+                break;
+
+            case "paintbrush":
+                c.Add(StrokePath("M 20.5 3.5 L 13 11", 2.0));
+                c.Add(FillPath("M 11.2 9.6 L 14.4 12.8 L 12.9 14.3 L 9.7 11.1 Z"));
+                c.Add(AccentPath("M 9.2 12.4 C 6.7 12.4 5.2 14.2 5.2 16.4 C 5.2 18.2 4.5 19.5 3 20.4 C 6.6 21.5 11.6 20.2 11.6 16.3 C 11.6 15.2 11.2 14.2 10.6 13.6 Z"));
+                break;
+
+            case "pencil":
+                c.Add(AccentPath("M 4.7 16.3 L 7.7 19.3 L 3.5 20.5 Z"));
+                c.Add(StrokePath("M 4.5 15.5 L 16.1 3.9 A 1.9 1.9 0 0 1 18.8 3.9 L 20.1 5.2 A 1.9 1.9 0 0 1 20.1 7.9 L 8.5 19.5 L 3.5 20.5 Z M 14.1 5.9 L 18.1 9.9", T));
+                break;
+
+            case "eraser":
+                c.Add(AccentPath("M 8.8 8.7 L 4.1 13.4 A 1.7 1.7 0 0 0 4.1 15.8 L 8.3 20 H 10.5 L 15.3 15.2 Z"));
+                c.Add(StrokePath("M 8.3 20 L 4.1 15.8 A 1.7 1.7 0 0 1 4.1 13.4 L 13.4 4.1 A 1.7 1.7 0 0 1 15.8 4.1 L 19.9 8.2 A 1.7 1.7 0 0 1 19.9 10.6 L 10.5 20 Z M 8.8 8.7 L 15.3 15.2 M 10.5 20 H 20.5", T));
+                break;
+
+            case "paint-bucket":
+                c.Add(AccentPath("M 3.6 12.2 H 17 L 11.1 18.1 A 2 2 0 0 1 8.3 18.1 L 3.9 13.7 A 1.1 1.1 0 0 1 3.6 12.2 Z"));
+                c.Add(StrokePath("M 10 3.8 L 18 11.8 L 11.1 18.7 A 2 2 0 0 1 8.3 18.7 L 3.3 13.7 A 2 2 0 0 1 3.3 10.9 Z M 6.5 2.5 L 10.8 6.8", T));
+                c.Add(AccentPath("M 20.5 14 C 21.6 15.6 22.5 16.9 22.5 18 A 2 2 0 0 1 18.5 18 C 18.5 16.9 19.4 15.6 20.5 14 Z"));
+                break;
+
+            case "gradient":
+                c.Add(GradientRect(3.5, 3.5, 17, 17, 3.5));
+                c.Add(StrokeRect(3.5, 3.5, 17, 17, 3.5, T));
+                break;
+
+            case "color-picker":
+                c.Add(StrokePath("M 14.5 4.6 L 16.3 2.8 A 2.3 2.3 0 0 1 19.6 2.8 L 21.2 4.4 A 2.3 2.3 0 0 1 21.2 7.7 L 19.4 9.5 M 12.6 6.6 L 17.4 11.4 M 15.5 8.5 L 6.6 17.4 L 4.2 19.8 M 15.5 8.5 L 8 16", T));
+                c.Add(AccentStrokePath("M 12.1 11.9 L 6.6 17.4", 2.6));
+                c.Add(AccentDot(3.6, 20.4, 1.5));
+                break;
+
+            case "clone-stamp":
+                c.Add(StrokeCircle(12, 5.5, 2.7, T));
+                c.Add(StrokePath("M 10.4 8 L 9.9 12.5 M 13.6 8 L 14.1 12.5 M 5 12.5 H 19 A 1.5 1.5 0 0 1 20.5 14 V 16.5 H 3.5 V 14 A 1.5 1.5 0 0 1 5 12.5 Z", T));
+                c.Add(AccentStrokePath("M 5.5 20 H 18.5", 2.2));
+                break;
+
+            case "recolor":
+                c.Add(AccentPath("M 3.9 15.2 A 6 6 0 0 0 16.1 15.2 Z"));
+                c.Add(StrokePath("M 10 3.5 C 7.6 6.4 4 10.6 4 14 A 6 6 0 0 0 16 14 C 16 10.6 12.4 6.4 10 3.5 Z", T));
+                c.Add(StrokePath("M 15.6 3.4 A 4.2 4.2 0 0 1 20.8 8.2 M 21.6 5.6 L 20.8 8.2 L 18.2 7.5", T));
+                break;
+
+            case "text":
+                c.Add(StrokePath("M 5 7 V 4.5 H 19 V 7 M 12 4.5 V 19.5 M 9 19.5 H 15", 2.0));
+                break;
+
+            case "line-curve":
+                c.Add(StrokePath("M 5 19 C 7 9 17 15 19 5", T));
+                c.Add(AccentDot(5, 19, 2.3));
+                c.Add(AccentDot(19, 5, 2.3));
+                break;
+
+            case "shapes":
+                c.Add(StrokePath("M 8.5 3 L 13 10.5 H 4 Z", T));
+                c.Add(StrokeRect(3.5, 13.5, 7.5, 7.5, 1.5, T));
+                c.Add(AccentDot(17, 17, 4));
+                break;
+
+            case "zoom":
+                c.Add(SoftEllipse(10.5, 10.5, 6.8, 6.8));
+                c.Add(StrokeCircle(10.5, 10.5, 6.8, T));
+                c.Add(StrokePath("M 15.5 15.5 L 20.5 20.5", 2.3));
+                c.Add(AccentStrokePath("M 10.5 7.8 V 13.2 M 7.8 10.5 H 13.2", T));
+                break;
+
+            case "pan":
+                c.Add(StrokePath("M 8 12 V 5.6 A 1.5 1.5 0 0 1 11 5.6 V 11 M 11 10.4 V 4 A 1.5 1.5 0 0 1 14 4 V 10.4 M 14 10.4 V 5.6 A 1.5 1.5 0 0 1 17 5.6 V 12 M 17 9.2 A 1.5 1.5 0 0 1 20 9.2 V 14 C 20 18.4 17 21 13 21 C 10.5 21 9 20.2 7.5 18.6 L 4.3 15.2 A 1.6 1.6 0 0 1 6.6 13 L 8 14.4 V 12", T));
+                break;
+
+            default:
+                c.Add(StrokePath("M 5 12 H 19 M 12 5 V 19", 2.0));
+                break;
+        }
+
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            Child = canvas,
+            Stretch = Stretch.Uniform,
+        };
+    }
+
+    // Action icons render at 12–14 px, so they use a heavier 2.0 stroke and simpler silhouettes.
+    private const double A = 2.0;
+
+    public static Control CreateActionIcon(string name, double size = 14)
+    {
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        var c = canvas.Children;
+        switch (name)
+        {
+            case "add":
+                c.Add(StrokePath("M 12 5 V 19 M 5 12 H 19", A));
+                break;
+            case "minus":
+                c.Add(StrokePath("M 5 12 H 19", A));
+                break;
+            case "duplicate":
+                c.Add(StrokeRect(8.5, 8.5, 12, 12, 2.5, A));
+                c.Add(StrokePath("M 15.5 8.5 V 6 A 2.5 2.5 0 0 0 13 3.5 H 6 A 2.5 2.5 0 0 0 3.5 6 V 13 A 2.5 2.5 0 0 0 6 15.5 H 8.5", A));
+                break;
+            case "delete":
+                c.Add(StrokePath("M 4 6.5 H 20 M 9.5 6.5 V 4.8 A 1.3 1.3 0 0 1 10.8 3.5 H 13.2 A 1.3 1.3 0 0 1 14.5 4.8 V 6.5 M 6 6.5 L 7 18.8 A 1.8 1.8 0 0 0 8.8 20.5 H 15.2 A 1.8 1.8 0 0 0 17 18.8 L 18 6.5 M 10 10.5 V 16.5 M 14 10.5 V 16.5", A));
+                break;
+            case "merge-down":
+                c.Add(StrokePath("M 12 3.5 V 13 M 8 9.5 L 12 13.5 L 16 9.5 M 4.5 16.5 L 12 20.5 L 19.5 16.5", A));
+                break;
+            case "move-up":
+                c.Add(StrokePath("M 12 19.5 V 4.5 M 6.5 10 L 12 4.5 L 17.5 10", A));
+                break;
+            case "move-down":
+                c.Add(StrokePath("M 12 4.5 V 19.5 M 6.5 14 L 12 19.5 L 17.5 14", A));
+                break;
+            case "properties":
+                c.Add(StrokePath("M 4 6.5 H 20 M 4 12 H 20 M 4 17.5 H 20", A));
+                c.Add(KnobDot(15, 6.5));
+                c.Add(KnobDot(8.5, 12));
+                c.Add(KnobDot(14, 17.5));
+                break;
+            case "swap":
+                c.Add(StrokePath("M 7.5 3.5 L 4 7 L 7.5 10.5 M 4 7 H 15.5 A 4.5 4.5 0 0 1 20 11.5 M 16.5 20.5 L 20 17 L 16.5 13.5 M 20 17 H 8.5 A 4.5 4.5 0 0 1 4 12.5", A));
+                break;
+            case "reset":
+                // Default colours: a filled (primary) well over an outlined (secondary) one.
+                c.Add(StrokeRect(9.5, 9.5, 11, 11, 2.5, A));
+                c.Add(FillRect(3.5, 3.5, 11, 11, 2.5));
+                break;
+            case "layers":
+                c.Add(StrokePath("M 12 3 L 21 7.5 L 12 12 L 3 7.5 Z M 3 12 L 12 16.5 L 21 12 M 3 16.5 L 12 21 L 21 16.5", A));
+                break;
+            case "history":
+                c.Add(StrokePath("M 4 12 A 8 8 0 1 0 6.4 6.3 M 6.6 2.6 V 6.4 H 2.8 M 12 7.5 V 12 L 15 14", A));
+                break;
+            case "colors":
+                c.Add(StrokePath("M 12 3.5 C 7 3.5 3.5 7 3.5 11.8 C 3.5 15.5 6.2 17.5 8.8 17.5 C 10.2 17.5 10.8 18.3 10.8 19.3 C 10.8 20.2 11.5 20.8 12.6 20.8 C 17 20.8 20.5 17 20.5 12 C 20.5 7 17 3.5 12 3.5 Z", A));
+                c.Add(AccentDot(8.3, 9.6, 1.7));
+                c.Add(FillDot(12.2, 7.6, 1.6));
+                c.Add(FillDot(16, 10.2, 1.6));
+                break;
+            case "undo":
+                c.Add(StrokePath("M 9 13.5 L 4 8.5 L 9 3.5 M 4 8.5 H 14.5 A 5.5 5.5 0 0 1 14.5 19.5 H 11", A));
+                break;
+            case "redo":
+                c.Add(StrokePath("M 15 13.5 L 20 8.5 L 15 3.5 M 20 8.5 H 9.5 A 5.5 5.5 0 0 0 9.5 19.5 H 13", A));
+                break;
+            case "theme":
+                c.Add(StrokeCircle(12, 12, 8.5, A));
+                c.Add(FillPath("M 12 3.5 A 8.5 8.5 0 0 1 12 20.5 Z"));
+                break;
+            case "zoom-in":
+                c.Add(StrokeCircle(10.5, 10.5, 6.8, A));
+                c.Add(StrokePath("M 15.6 15.6 L 20.5 20.5 M 10.5 7.8 V 13.2 M 7.8 10.5 H 13.2", A));
+                break;
+            case "zoom-out":
+                c.Add(StrokeCircle(10.5, 10.5, 6.8, A));
+                c.Add(StrokePath("M 15.6 15.6 L 20.5 20.5 M 7.8 10.5 H 13.2", A));
+                break;
+            case "zoom-fit":
+                c.Add(StrokePath("M 4 9 V 5.5 A 1.5 1.5 0 0 1 5.5 4 H 9 M 15 4 H 18.5 A 1.5 1.5 0 0 1 20 5.5 V 9 M 20 15 V 18.5 A 1.5 1.5 0 0 1 18.5 20 H 15 M 9 20 H 5.5 A 1.5 1.5 0 0 1 4 18.5 V 15", A));
+                c.Add(StrokeRect(9, 9, 6, 6, 1.2, A));
+                break;
+            case "close":
+                c.Add(StrokePath("M 6.5 6.5 L 17.5 17.5 M 17.5 6.5 L 6.5 17.5", A));
+                break;
+            case "eye":
+                c.Add(StrokePath("M 2.5 12 C 5 7.2 8.3 5.5 12 5.5 C 15.7 5.5 19 7.2 21.5 12 C 19 16.8 15.7 18.5 12 18.5 C 8.3 18.5 5 16.8 2.5 12 Z", A));
+                c.Add(StrokeCircle(12, 12, 3, A));
+                break;
+            case "logo":
+                var bg = new Rectangle
+                {
+                    Width = 22,
+                    Height = 22,
+                    RadiusX = 5.2,
+                    RadiusY = 5.2,
+                    Fill = new LinearGradientBrush
+                    {
+                        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                        EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                        GradientStops = { new GradientStop(Color.Parse("#18D8F0"), 0), new GradientStop(Color.Parse("#0284C7"), 1) },
+                    },
+                };
+                Canvas.SetLeft(bg, 1);
+                Canvas.SetTop(bg, 1);
+                canvas.Children.Add(bg);
+                var card = new Path
+                {
+                    Data = Geometry.Parse("M 7.5 4.2 H 15 L 18 7.2 V 18.2 Q 18 19.8 16.4 19.8 H 7.6 Q 6 19.8 6 18.2 V 5.8 Q 6 4.2 7.5 4.2 Z"),
+                    Fill = Brushes.White,
+                };
+                canvas.Children.Add(card);
+                canvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 15 4.2 V 7.2 H 18 Z"),
+                    Fill = new SolidColorBrush(Color.Parse("#E2E8F0")),
+                });
+                canvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 11.4 10.6 L 15.2 6.8 C 15.6 6.4 16.1 6.9 15.7 7.3 L 12 11.2 Z"),
+                    Fill = new SolidColorBrush(Color.Parse("#1E2430")),
+                });
+                canvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 8.6 12.6 Q 11 13.8 14.8 12.1"),
+                    Stroke = new SolidColorBrush(Color.Parse("#0284C7")),
+                    StrokeThickness = 1.5,
+                    StrokeLineCap = PenLineCap.Round,
+                });
+                canvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 8.2 14.3 V 18 H 10.9"),
+                    Stroke = new SolidColorBrush(Color.Parse("#1E2430")),
+                    StrokeThickness = 1.6,
+                    StrokeLineCap = PenLineCap.Square,
+                });
+                canvas.Children.Add(new Path
+                {
+                    Data = Geometry.Parse("M 12.5 14.3 L 15.6 18 M 15.6 14.3 L 12.5 18"),
+                    Stroke = new SolidColorBrush(Color.Parse("#0284C7")),
+                    StrokeThickness = 1.6,
+                    StrokeLineCap = PenLineCap.Round,
+                });
+                break;
+        }
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            Child = canvas,
+            Stretch = Stretch.Uniform,
+        };
+    }
+
+    private static Rectangle StrokeRect(double x, double y, double w, double h, double r, double thickness)
+    {
+        var rect = new Rectangle { Width = w, Height = h, RadiusX = r, RadiusY = r, StrokeThickness = thickness, StrokeJoin = PenLineJoin.Round };
+        rect.Classes.Add("icon-stroke");
+        Canvas.SetLeft(rect, x);
+        Canvas.SetTop(rect, y);
+        return rect;
+    }
+
+    private static Rectangle FillRect(double x, double y, double w, double h, double r)
+    {
+        var rect = new Rectangle { Width = w, Height = h, RadiusX = r, RadiusY = r };
+        rect.Classes.Add("icon-fill");
+        Canvas.SetLeft(rect, x);
+        Canvas.SetTop(rect, y);
+        return rect;
+    }
+
+    private static Ellipse StrokeCircle(double cx, double cy, double r, double thickness)
+    {
+        var e = new Ellipse { Width = r * 2, Height = r * 2, StrokeThickness = thickness };
+        e.Classes.Add("icon-stroke");
+        Canvas.SetLeft(e, cx - r);
+        Canvas.SetTop(e, cy - r);
+        return e;
+    }
+
+    /// <summary>Slider knob: a ring punched out of the track by the panel colour.</summary>
+    private static Ellipse KnobDot(double cx, double cy)
+    {
+        var e = new Ellipse { Width = 5.6, Height = 5.6, StrokeThickness = A };
+        e.Classes.Add("icon-stroke");
+        e.Classes.Add("icon-knob");
+        Canvas.SetLeft(e, cx - 2.8);
+        Canvas.SetTop(e, cy - 2.8);
+        return e;
+    }
+
+    /// <summary>Accent-to-clear diagonal gradient swatch for the Gradient tool.</summary>
+    private static Rectangle GradientRect(double x, double y, double w, double h, double r)
+    {
+        var rect = new Rectangle
+        {
+            Width = w,
+            Height = h,
+            RadiusX = r,
+            RadiusY = r,
+            Fill = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#60A5FA"), 0), new GradientStop(Color.Parse("#0060A5FA"), 0.95) },
+            },
+        };
+        Canvas.SetLeft(rect, x);
+        Canvas.SetTop(rect, y);
+        return rect;
+    }
+
+    private static Path StrokePath(string data, double thickness)
+    {
+        var p = new Path
+        {
+            Data = Geometry.Parse(data),
+            StrokeThickness = thickness,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+        };
+        p.Classes.Add("icon-stroke");
+        return p;
+    }
+
+    private static Path AccentStrokePath(string data, double thickness)
+    {
+        var p = new Path
+        {
+            Data = Geometry.Parse(data),
+            StrokeThickness = thickness,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+        };
+        p.Classes.Add("icon-accent-stroke");
+        return p;
+    }
+
+    private static Path DashedPath(string data, double thickness = 1.85)
+    {
+        var p = new Path
+        {
+            Data = Geometry.Parse(data),
+            StrokeThickness = thickness,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeDashArray = new AvaloniaList<double> { 1.4, 1.6 },
+        };
+        p.Classes.Add("icon-stroke");
+        return p;
+    }
+
+    private static Path FillPath(string data)
+    {
+        var p = new Path { Data = Geometry.Parse(data) };
+        p.Classes.Add("icon-fill");
+        return p;
+    }
+
+    private static Path AccentPath(string data)
+    {
+        var p = new Path { Data = Geometry.Parse(data) };
+        p.Classes.Add("icon-accent");
+        return p;
+    }
+
+    private static Path SoftPath(string data)
+    {
+        var p = new Path { Data = Geometry.Parse(data) };
+        p.Classes.Add("icon-soft");
+        return p;
+    }
+
+    private static Rectangle SoftRect(double x, double y, double w, double h, double r)
+    {
+        var rect = new Rectangle { Width = w, Height = h, RadiusX = r, RadiusY = r };
+        rect.Classes.Add("icon-soft");
+        Canvas.SetLeft(rect, x);
+        Canvas.SetTop(rect, y);
+        return rect;
+    }
+
+    private static Rectangle DashedRect(double x, double y, double w, double h, double r, double thickness = 1.85)
+    {
+        var rect = new Rectangle
+        {
+            Width = w,
+            Height = h,
+            RadiusX = r,
+            RadiusY = r,
+            StrokeThickness = thickness,
+            StrokeDashArray = new AvaloniaList<double> { 1.4, 1.6 },
+        };
+        rect.Classes.Add("icon-stroke");
+        Canvas.SetLeft(rect, x);
+        Canvas.SetTop(rect, y);
+        return rect;
+    }
+
+    private static Ellipse SoftEllipse(double cx, double cy, double rx, double ry)
+    {
+        var e = new Ellipse { Width = rx * 2, Height = ry * 2 };
+        e.Classes.Add("icon-soft");
+        Canvas.SetLeft(e, cx - rx);
+        Canvas.SetTop(e, cy - ry);
+        return e;
+    }
+
+    private static Ellipse DashedEllipse(double cx, double cy, double rx, double ry, double thickness = 1.85)
+    {
+        var e = new Ellipse
+        {
+            Width = rx * 2,
+            Height = ry * 2,
+            StrokeThickness = thickness,
+            StrokeDashArray = new AvaloniaList<double> { 1.4, 1.6 },
+        };
+        e.Classes.Add("icon-stroke");
+        Canvas.SetLeft(e, cx - rx);
+        Canvas.SetTop(e, cy - ry);
+        return e;
+    }
+
+    private static Ellipse AccentDot(double cx, double cy, double r)
+    {
+        var e = new Ellipse { Width = r * 2, Height = r * 2 };
+        e.Classes.Add("icon-accent");
+        Canvas.SetLeft(e, cx - r);
+        Canvas.SetTop(e, cy - r);
+        return e;
+    }
+
+    private static Ellipse FillDot(double cx, double cy, double r)
+    {
+        var e = new Ellipse { Width = r * 2, Height = r * 2 };
+        e.Classes.Add("icon-fill");
+        Canvas.SetLeft(e, cx - r);
+        Canvas.SetTop(e, cy - r);
+        return e;
+    }
+}

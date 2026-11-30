@@ -1,0 +1,745 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BitBrush.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="StudioBg0" Color="#0E0F13"/>
+          <SolidColorBrush x:Key="StudioBg1" Color="#15161C"/>
+          <SolidColorBrush x:Key="StudioBg2" Color="#1B1D25"/>
+          <SolidColorBrush x:Key="StudioBg3" Color="#252833"/>
+          <SolidColorBrush x:Key="StudioHover" Color="#2A2E3A"/>
+          <SolidColorBrush x:Key="StudioPressed" Color="#343948"/>
+          <SolidColorBrush x:Key="StudioBorder" Color="#24272F"/>
+          <SolidColorBrush x:Key="StudioBorderStrong" Color="#353946"/>
+          <SolidColorBrush x:Key="StudioText" Color="#E9ECF3"/>
+          <SolidColorBrush x:Key="StudioTextMuted" Color="#8A90A3"/>
+          <SolidColorBrush x:Key="StudioIconBrush" Color="#CFD5E3"/>
+          <SolidColorBrush x:Key="StudioIconSoftBrush" Color="#24CFD5E3"/>
+          <SolidColorBrush x:Key="StudioAccentBrush" Color="#60A5FA"/>
+          <SolidColorBrush x:Key="StudioTabActive" Color="#1F222B"/>
+          <SolidColorBrush x:Key="StudioTabInactive" Color="#15161C"/>
+          <SolidColorBrush x:Key="StudioListSelected" Color="#2B3B82F6"/>
+          <SolidColorBrush x:Key="StudioListHover" Color="#20232C"/>
+
+          <!-- Fluent Menu, ContextMenu, ComboBox & ToolTip theme overrides -->
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#1E2029"/>
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#383D4F"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#2C3B82F6"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#3E3B82F6"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#ECEEF4"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="#7D849B"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" Color="#BFD4FF"/>
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#8E94A8"/>
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#1E2029"/>
+          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#383D4F"/>
+          <SolidColorBrush x:Key="ToolTipBackground" Color="#21242E"/>
+          <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#3D4254"/>
+          <SolidColorBrush x:Key="ToolTipForeground" Color="#ECEEF4"/>
+          <!-- Added for the modern shell -->
+          <SolidColorBrush x:Key="StudioAccentSoft" Color="#263B82F6"/>
+          <SolidColorBrush x:Key="StudioAccentText" Color="#8AB8FF"/>
+          <SolidColorBrush x:Key="StudioCanvasBg" Color="#0B0C10"/>
+          <SolidColorBrush x:Key="StudioRulerBg" Color="#13141A"/>
+          <SolidColorBrush x:Key="StudioRulerSpan" Color="#1C1F28"/>
+          <SolidColorBrush x:Key="StudioRulerTick" Color="#5B6175"/>
+          <SolidColorBrush x:Key="StudioRulerText" Color="#9AA0B4"/>
+          <SolidColorBrush x:Key="StudioSegmentBg" Color="#111217"/>
+          <SolidColorBrush x:Key="StudioWellRing" Color="#5C6273"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="StudioBg0" Color="#E3E6ED"/>
+          <SolidColorBrush x:Key="StudioBg1" Color="#F4F5F8"/>
+          <SolidColorBrush x:Key="StudioBg2" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="StudioBg3" Color="#EDEFF4"/>
+          <SolidColorBrush x:Key="StudioHover" Color="#E5E8F0"/>
+          <SolidColorBrush x:Key="StudioPressed" Color="#D8DDE8"/>
+          <SolidColorBrush x:Key="StudioBorder" Color="#DDE1EA"/>
+          <SolidColorBrush x:Key="StudioBorderStrong" Color="#C5CBD8"/>
+          <SolidColorBrush x:Key="StudioText" Color="#161922"/>
+          <SolidColorBrush x:Key="StudioTextMuted" Color="#5D6477"/>
+          <SolidColorBrush x:Key="StudioIconBrush" Color="#2B3140"/>
+          <SolidColorBrush x:Key="StudioIconSoftBrush" Color="#1C2B3140"/>
+          <SolidColorBrush x:Key="StudioAccentBrush" Color="#2563EB"/>
+          <SolidColorBrush x:Key="StudioTabActive" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="StudioTabInactive" Color="#F4F5F8"/>
+          <SolidColorBrush x:Key="StudioListSelected" Color="#1F2563EB"/>
+          <SolidColorBrush x:Key="StudioListHover" Color="#EEF1F6"/>
+
+          <!-- Fluent Menu, ContextMenu, ComboBox & ToolTip theme overrides -->
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#C6CDD9"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#1E2563EB"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#2E2563EB"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#181A22"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#181A22"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="#6B7280"/>
+          <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" Color="#2563EB"/>
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#5C6378"/>
+          <SolidColorBrush x:Key="MenuFlyoutSubItemChevronPointerOver" Color="#181A22"/>
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#C6CDD9"/>
+          <SolidColorBrush x:Key="ToolTipBackground" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#C6CDD9"/>
+          <SolidColorBrush x:Key="ToolTipForeground" Color="#181A22"/>
+          <!-- Added for the modern shell -->
+          <SolidColorBrush x:Key="StudioAccentSoft" Color="#1A2563EB"/>
+          <SolidColorBrush x:Key="StudioAccentText" Color="#1D4ED8"/>
+          <SolidColorBrush x:Key="StudioCanvasBg" Color="#D9DDE5"/>
+          <SolidColorBrush x:Key="StudioRulerBg" Color="#F4F5F8"/>
+          <SolidColorBrush x:Key="StudioRulerSpan" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="StudioRulerTick" Color="#A3AABB"/>
+          <SolidColorBrush x:Key="StudioRulerText" Color="#4B5266"/>
+          <SolidColorBrush x:Key="StudioSegmentBg" Color="#E7EAF0"/>
+          <SolidColorBrush x:Key="StudioWellRing" Color="#A9B0BF"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <SolidColorBrush x:Key="StudioAccent" Color="#3B82F6"/>
+      <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, DejaVu Sans Mono, monospace</FontFamily>
+      <SolidColorBrush x:Key="StudioAccentStrong" Color="#2563EB"/>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark"
+                               Accent="#3B82F6"
+                               RegionColor="#1A1B22"
+                               AltHigh="#121318"
+                               BaseHigh="#ECEEF4"
+                               BaseMedium="#9CA3B8"
+                               ChromeLow="#1A1B22"
+                               ChromeMedium="#21232C"
+                               ChromeHigh="#2C2F3B"
+                               ListLow="#242733"
+                               ListMedium="#2D3140"/>
+        <ColorPaletteResources x:Key="Light"
+                               Accent="#2563EB"
+                               RegionColor="#F2F4F8"
+                               AltHigh="#FFFFFF"
+                               BaseHigh="#181A22"
+                               BaseMedium="#5C6378"
+                               ChromeLow="#F2F4F8"
+                               ChromeMedium="#E6E9F0"
+                               ChromeHigh="#D2D7E3"
+                               ListLow="#E4E8F2"
+                               ListMedium="#D8DFEE"/>
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <!-- Custom vector icon strokes & fills -->
+    <Style Selector="Path.icon-stroke, Rectangle.icon-stroke, Ellipse.icon-stroke, Line.icon-stroke">
+      <Setter Property="Stroke" Value="{DynamicResource StudioIconBrush}"/>
+    </Style>
+    <Style Selector="Path.icon-fill, Rectangle.icon-fill, Ellipse.icon-fill">
+      <Setter Property="Fill" Value="{DynamicResource StudioIconBrush}"/>
+    </Style>
+    <Style Selector="Path.icon-soft, Rectangle.icon-soft, Ellipse.icon-soft">
+      <Setter Property="Fill" Value="{DynamicResource StudioIconSoftBrush}"/>
+    </Style>
+    <Style Selector="Path.icon-accent, Rectangle.icon-accent, Ellipse.icon-accent">
+      <Setter Property="Fill" Value="{DynamicResource StudioAccentBrush}"/>
+    </Style>
+    <Style Selector="Path.icon-accent-stroke, Rectangle.icon-accent-stroke, Ellipse.icon-accent-stroke">
+      <Setter Property="Stroke" Value="{DynamicResource StudioAccentBrush}"/>
+    </Style>
+
+    <Style Selector="Ellipse.icon-knob">
+      <Setter Property="Fill" Value="{DynamicResource StudioBg2}"/>
+    </Style>
+
+    <!-- Active tool button icon overrides -->
+    <Style Selector="Button.tool-active Path.icon-stroke, Button.tool-active Rectangle.icon-stroke, Button.tool-active Ellipse.icon-stroke, Button.tool-active Line.icon-stroke">
+      <Setter Property="Stroke" Value="#FFFFFF"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-fill, Button.tool-active Rectangle.icon-fill, Button.tool-active Ellipse.icon-fill">
+      <Setter Property="Fill" Value="#FFFFFF"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-soft, Button.tool-active Rectangle.icon-soft, Button.tool-active Ellipse.icon-soft">
+      <Setter Property="Fill" Value="#38FFFFFF"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-accent, Button.tool-active Rectangle.icon-accent, Button.tool-active Ellipse.icon-accent">
+      <Setter Property="Fill" Value="#BAE6FD"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-accent-stroke">
+      <Setter Property="Stroke" Value="#BAE6FD"/>
+    </Style>
+
+    <!-- Left tool dock buttons -->
+    <Style Selector="Button.tool-btn">
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinWidth" Value="34"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.tool-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+    </Style>
+    <Style Selector="Button.tool-btn.tool-active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2563EB"/>
+      <Setter Property="BorderBrush" Value="#60A5FA"/>
+    </Style>
+
+    <!-- Compact icon action buttons (layers, colors, zoom) -->
+    <Style Selector="Button.icon-btn">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinWidth" Value="26"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+    </Style>
+
+    <!-- Primary / Secondary color wells & palette swatches -->
+    <Style Selector="Button.swatch-btn">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinWidth" Value="10"/>
+      <Setter Property="MinHeight" Value="10"/>
+      <Setter Property="CornerRadius" Value="3"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}"/>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.swatch-btn:pointerover">
+      <Setter Property="BorderBrush" Value="#FFFFFF"/>
+    </Style>
+
+    <!-- Document tabs -->
+    <Style Selector="Button.doc-tab">
+      <Setter Property="Background" Value="{DynamicResource StudioTabInactive}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+    <Style Selector="Button.doc-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+    </Style>
+    <Style Selector="Button.doc-tab.active">
+      <Setter Property="Background" Value="{DynamicResource StudioTabActive}"/>
+      <Setter Property="BorderBrush" Value="#3B82F6"/>
+    </Style>
+    <Style Selector="Button.doc-tab.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioTabActive}"/>
+      <Setter Property="BorderBrush" Value="#3B82F6"/>
+    </Style>
+
+    <!-- Layer eye visibility toggle -->
+    <Style Selector="ToggleButton.eye-toggle">
+      <Setter Property="Width" Value="26"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinWidth" Value="26"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Opacity" Value="0.32"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton.eye-toggle:checked">
+      <Setter Property="Opacity" Value="0.92"/>
+    </Style>
+    <Style Selector="ToggleButton.eye-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton.eye-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+    </Style>
+
+    <!-- Accent action button for dialogs -->
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="#2563EB"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#3B82F6"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3B82F6"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+
+    <!-- Studio modal dialog shells & cards -->
+    <Style Selector="Window.studio-modal">
+      <Setter Property="Background" Value="{DynamicResource StudioBg1}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioText}"/>
+    </Style>
+    <Style Selector="Border.dialog-card">
+      <Setter Property="Background" Value="{DynamicResource StudioBg2}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="14,12"/>
+    </Style>
+    <Style Selector="Border.dialog-footer">
+      <Setter Property="Background" Value="{DynamicResource StudioBg2}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="0,1,0,0"/>
+      <Setter Property="Padding" Value="16,11"/>
+    </Style>
+    <Style Selector="TextBlock.dialog-section">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="LetterSpacing" Value="0.6"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioTextMuted}"/>
+      <Setter Property="Margin" Value="2,0,0,4"/>
+    </Style>
+    <Style Selector="Button.dialog-btn">
+      <Setter Property="MinWidth" Value="84"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="14,0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.anchor-cell">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="MinWidth" Value="24"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.anchor-cell:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+    </Style>
+    <Style Selector="Button.anchor-cell.anchor-active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2563EB"/>
+      <Setter Property="BorderBrush" Value="#60A5FA"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+
+    <!-- Section header label -->
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="LetterSpacing" Value="0.7"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioTextMuted}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Tool options badge & dividers -->
+    <Style Selector="Border.options-badge">
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Padding" Value="9,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.studio-pill">
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Button.stepper-btn">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinWidth" Value="24"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.stepper-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+    </Style>
+    <Style Selector="TextBox.stepper-input">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Padding" Value="2,0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <Style Selector="TextBox.stepper-input:pointerover /template/ Border">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="TextBox.stepper-input:focus /template/ Border">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.divider-v">
+      <Setter Property="Width" Value="1"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="Margin" Value="2,0"/>
+      <Setter Property="Background" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.divider-h">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Margin" Value="4,1"/>
+      <Setter Property="Background" Value="{DynamicResource StudioBorder}"/>
+    </Style>
+    <Style Selector="Button.tab-close">
+      <Setter Property="Width" Value="16"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="MinWidth" Value="16"/>
+      <Setter Property="MinHeight" Value="16"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+    <Style Selector="Button.tab-close:pointerover">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button.tab-close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+    </Style>
+
+    <!-- Clean menu bar, dropdown menus & tooltips -->
+    <Style Selector="Menu#MainMenu">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Height" Value="30"/>
+    </Style>
+    <Style Selector="Menu#MainMenu > MenuItem">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="9,4"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Menu#MainMenu > MenuItem:pointerover /template/ Border">
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+    <Style Selector="Menu#MainMenu > MenuItem:selected /template/ Border">
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+    <Style Selector="MenuFlyoutPresenter, ContextMenu">
+      <Setter Property="Background" Value="{DynamicResource MenuFlyoutPresenterBackground}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource MenuFlyoutPresenterBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="4"/>
+    </Style>
+    <Style Selector="MenuItem MenuItem, ContextMenu MenuItem">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="Margin" Value="1"/>
+      <Setter Property="MinHeight" Value="28"/>
+    </Style>
+    <Style Selector="MenuFlyoutPresenter Separator, MenuItem Separator, ContextMenu Separator">
+      <Setter Property="Background" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Margin" Value="8,4"/>
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+
+    <!-- Refined ListBox items (Layers & History) -->
+    <Style Selector="ListBoxItem">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,4"/>
+      <Setter Property="Margin" Value="0,1"/>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioListHover}"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioListSelected}"/>
+    </Style>
+
+    <!-- Compact OptionsBar & inspector inputs -->
+    <Style Selector="ComboBox">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="8,2"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="8,4"/>
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,2"/>
+    </Style>
+    <Style Selector="Slider">
+      <Setter Property="MinHeight" Value="20"/>
+    </Style>
+    <Style Selector="Slider:horizontal /template/ Thumb">
+      <Setter Property="Width" Value="13"/>
+      <Setter Property="Height" Value="13"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+
+    <!-- ===================== Modern shell (v2) ===================== -->
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}"/>
+    </Style>
+
+    <!-- Smooth hover/press feedback on all chrome buttons -->
+    <Style Selector="Button.tool-btn /template/ ContentPresenter#PART_ContentPresenter, Button.icon-btn /template/ ContentPresenter#PART_ContentPresenter, Button.doc-tab /template/ ContentPresenter#PART_ContentPresenter, Button.panel-header /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.segment /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.eye-toggle /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12"/>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <!-- Tool dock: tinted active state with accent icon instead of a solid block -->
+    <Style Selector="Button.tool-btn">
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="CornerRadius" Value="8"/>
+    </Style>
+    <Style Selector="Button.tool-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.tool-btn.tool-active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioAccentSoft}"/>
+      <Setter Property="BorderBrush" Value="#553B82F6"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-stroke, Button.tool-active Rectangle.icon-stroke, Button.tool-active Ellipse.icon-stroke, Button.tool-active Line.icon-stroke">
+      <Setter Property="Stroke" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-fill, Button.tool-active Rectangle.icon-fill, Button.tool-active Ellipse.icon-fill">
+      <Setter Property="Fill" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-soft, Button.tool-active Rectangle.icon-soft, Button.tool-active Ellipse.icon-soft">
+      <Setter Property="Fill" Value="{DynamicResource StudioAccentSoft}"/>
+    </Style>
+    <Style Selector="Button.tool-active Path.icon-accent, Button.tool-active Rectangle.icon-accent, Button.tool-active Ellipse.icon-accent">
+      <Setter Property="Fill" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="Button.icon-btn">
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.icon-btn:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.tool-btn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioPressed}"/>
+    </Style>
+
+    <Style Selector="Button.icon-btn:disabled">
+      <Setter Property="Opacity" Value="0.35"/>
+    </Style>
+    <Style Selector="Button.icon-btn:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- Drop-down lists are exactly as wide as their box; long entries end in an ellipsis. -->
+    <Style Selector="ComboBox /template/ Popup#PART_Popup">
+      <Setter Property="MaxWidth" Value="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"/>
+    </Style>
+    <Style Selector="ComboBoxItem">
+      <Setter Property="Padding" Value="10,6"/>
+    </Style>
+    <Style Selector="ComboBoxItem TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- Primary/secondary wells: a neutral mid-grey outline reads equally on black, white and either theme. -->
+    <!-- Ring colour is set per colour in code (adaptive against the irradiation illusion); this is the fallback. -->
+    <Style Selector="Button.color-well">
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioWellRing}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!-- Inspector cards -->
+    <Style Selector="Border.panel-card">
+      <Setter Property="Background" Value="{DynamicResource StudioBg2}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Button.panel-header">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,4"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style Selector="Button.panel-header:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+    </Style>
+    <Style Selector="Path.chevron">
+      <Setter Property="Stroke" Value="{DynamicResource StudioTextMuted}"/>
+      <Setter Property="StrokeThickness" Value="1.6"/>
+      <Setter Property="StrokeLineCap" Value="Round"/>
+      <Setter Property="StrokeJoin" Value="Round"/>
+      <Setter Property="RenderTransform" Value="rotate(0deg)"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.collapsed Path.chevron">
+      <Setter Property="RenderTransform" Value="rotate(-90deg)"/>
+    </Style>
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="LetterSpacing" Value="0.9"/>
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="9.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="LetterSpacing" Value="0.8"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioTextMuted}"/>
+    </Style>
+
+    <!-- Segmented switch -->
+    <Style Selector="Border.segmented">
+      <Setter Property="Background" Value="{DynamicResource StudioSegmentBg}"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="2"/>
+      <Setter Property="Height" Value="28"/>
+    </Style>
+    <Style Selector="ToggleButton.segment">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioTextMuted}"/>
+    </Style>
+    <Style Selector="ToggleButton.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioText}"/>
+    </Style>
+    <Style Selector="ToggleButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioText}"/>
+      <Setter Property="BoxShadow" Value="0 1 2 0 #30000000"/>
+    </Style>
+
+    <!-- Document tabs: flat, with an accent underline on the active one -->
+    <Style Selector="Button.doc-tab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0,0,0,2"/>
+      <Setter Property="CornerRadius" Value="6,6,0,0"/>
+      <Setter Property="Padding" Value="12,6,8,6"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioTextMuted}"/>
+    </Style>
+    <Style Selector="Button.doc-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.doc-tab.active">
+      <Setter Property="Background" Value="{DynamicResource StudioTabActive}"/>
+      <Setter Property="BorderBrush" Value="#3B82F6"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioText}"/>
+    </Style>
+    <Style Selector="Button.doc-tab.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioTabActive}"/>
+      <Setter Property="BorderBrush" Value="#3B82F6"/>
+    </Style>
+
+    <!-- Lists: selected row gets an accent bar -->
+    <Style Selector="ListBoxItem">
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="4,3"/>
+    </Style>
+    <Style Selector="Border.sel-bar">
+      <Setter Property="Width" Value="3"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Margin" Value="0,4,6,4"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.sel-bar">
+      <Setter Property="Background" Value="#3B82F6"/>
+    </Style>
+    <Style Selector="Border.thumb-frame">
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.thumb-frame">
+      <Setter Property="BorderBrush" Value="#3B82F6"/>
+    </Style>
+
+    <!-- Splitter between inspector cards -->
+    <Style Selector="GridSplitter.card-splitter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Height" Value="8"/>
+      <Setter Property="ResizeDirection" Value="Rows"/>
+    </Style>
+    <Style Selector="GridSplitter.card-splitter:pointerover">
+      <Setter Property="Background" Value="{DynamicResource StudioAccentSoft}"/>
+    </Style>
+
+    <!-- Status bar chips -->
+    <Style Selector="Border.status-chip">
+      <Setter Property="Background" Value="{DynamicResource StudioBg3}"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="7,2"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.status-chip TextBlock">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+    </Style>
+  </Application.Styles>
+</Application>

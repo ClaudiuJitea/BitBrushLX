@@ -1,0 +1,368 @@
+<Window xmlns="https://github.com/avaloniaui"
+        automation:AutomationProperties.Name="BitBrushLX main window"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:BitBrush.App.Controls"
+        xmlns:automation="using:Avalonia.Automation"
+        x:Class="BitBrush.App.MainWindow"
+        Title="BitBrushLX"
+        Width="1360" Height="860"
+        MinWidth="940" MinHeight="620"
+        Background="{DynamicResource StudioBg0}"
+        Foreground="{DynamicResource StudioText}"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- Top Menu Bar -->
+    <Border Grid.Row="0" Background="{DynamicResource StudioBg2}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,2">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="TopUndoBtn" Classes="icon-btn" ToolTip.Tip="Undo (Ctrl+Z)" Click="Undo_Click"/>
+          <Button x:Name="TopRedoBtn" Classes="icon-btn" ToolTip.Tip="Redo (Ctrl+Y)" Click="Redo_Click"/>
+          <Border Classes="divider-v" Height="14" Margin="6,0"/>
+          <Button x:Name="ThemeToggleBtn" Classes="icon-btn" ToolTip.Tip="Switch light / dark theme" Click="ThemeToggle_Click"/>
+        </StackPanel>
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="2,0,8,0">
+          <ContentControl x:Name="BrandIconHost" Width="19" Height="19" VerticalAlignment="Center"/>
+          <TextBlock Text="BitBrushLX" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource StudioText}" VerticalAlignment="Center"/>
+          <Border Width="1" Height="14" Background="{DynamicResource StudioBorderStrong}" Margin="4,0,0,0"/>
+        </StackPanel>
+
+        <Menu Grid.Column="1" x:Name="MainMenu">
+          <MenuItem Header="_File">
+            <MenuItem Header="_New..." InputGesture="Ctrl+N" Click="New_Click"/>
+            <MenuItem Header="_Open..." InputGesture="Ctrl+O" Click="Open_Click"/>
+            <MenuItem x:Name="RecentMenu" Header="Open _Recent"/>
+            <Separator/>
+            <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="Save_Click"/>
+            <MenuItem Header="Save _As..." InputGesture="Ctrl+Shift+S" Click="SaveAs_Click"/>
+            <MenuItem Header="Save A_ll" Click="SaveAll_Click"/>
+            <Separator/>
+            <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="Close_Click"/>
+            <MenuItem Header="Close All" Click="CloseAll_Click"/>
+            <Separator/>
+            <MenuItem Header="E_xit" Click="Exit_Click"/>
+          </MenuItem>
+          <MenuItem Header="_Edit">
+            <MenuItem Header="_Undo" InputGesture="Ctrl+Z" Click="Undo_Click"/>
+            <MenuItem Header="_Redo" InputGesture="Ctrl+Y" Click="Redo_Click"/>
+            <Separator/>
+            <MenuItem Header="Cu_t" InputGesture="Ctrl+X" Click="Cut_Click"/>
+            <MenuItem Header="_Copy" InputGesture="Ctrl+C" Click="Copy_Click"/>
+            <MenuItem Header="C_opy Flattened" InputGesture="Ctrl+Shift+C" Click="CopyFlattened_Click"/>
+            <MenuItem Header="Copy Selection _Outline" Click="CopyOutline_Click"/>
+            <MenuItem Header="_Paste" InputGesture="Ctrl+V" Click="Paste_Click"/>
+            <MenuItem Header="Paste into New _Layer" InputGesture="Ctrl+Shift+V" Click="PasteLayer_Click"/>
+            <MenuItem Header="Paste into New I_mage" Click="PasteImage_Click"/>
+            <MenuItem Header="Paste Selectio_n">
+              <MenuItem Header="_Replace" Tag="Replace" Click="PasteSelection_Click"/>
+              <MenuItem Header="_Add (union)" Tag="Union" Click="PasteSelection_Click"/>
+              <MenuItem Header="_Exclude" Tag="Exclude" Click="PasteSelection_Click"/>
+              <MenuItem Header="_Intersect" Tag="Intersect" Click="PasteSelection_Click"/>
+              <MenuItem Header="Invert (_xor)" Tag="Xor" Click="PasteSelection_Click"/>
+            </MenuItem>
+            <Separator/>
+            <MenuItem Header="Select _All" InputGesture="Ctrl+A" Click="SelectAll_Click"/>
+            <MenuItem Header="_Deselect" InputGesture="Ctrl+D" Click="Deselect_Click"/>
+            <MenuItem Header="_Invert Selection" InputGesture="Ctrl+I" Click="InvertSelection_Click"/>
+            <MenuItem Header="_Erase Selection" Click="EraseSelection_Click"/>
+            <MenuItem Header="_Fill Selection" Click="FillSelection_Click"/>
+            <MenuItem Header="Cro_p to Selection" InputGesture="Ctrl+Shift+X" Click="CropToSelection_Click"/>
+          </MenuItem>
+          <MenuItem Header="_View">
+            <MenuItem Header="Zoom _In" Click="ZoomIn_Click"/>
+            <MenuItem Header="Zoom _Out" Click="ZoomOut_Click"/>
+            <MenuItem Header="Zoom to _Window" InputGesture="Ctrl+B" Click="ZoomWindow_Click"/>
+            <MenuItem Header="Zoom to _Selection" Click="ZoomSelection_Click"/>
+            <MenuItem Header="_Actual Size" InputGesture="Ctrl+D0" Click="ActualSize_Click"/>
+            <Separator/>
+            <MenuItem x:Name="PixelGridMenu" Header="Pixel _grid" ToggleType="CheckBox" Click="PixelGrid_Click"/>
+            <MenuItem x:Name="RulersMenu" Header="_Rulers" ToggleType="CheckBox" Click="Rulers_Click"/>
+            <MenuItem Header="_Units" x:Name="UnitsMenu"/>
+            <Separator/>
+            <MenuItem Header="_Full Screen" InputGesture="F11" Click="FullScreen_Click"/>
+          </MenuItem>
+          <MenuItem Header="_Image">
+            <MenuItem Header="Cro_p to Selection" Click="CropToSelection_Click"/>
+            <MenuItem Header="_Resize..." InputGesture="Ctrl+R" Click="Resize_Click"/>
+            <MenuItem Header="Canvas Si_ze..." InputGesture="Ctrl+Shift+R" Click="CanvasSize_Click"/>
+            <Separator/>
+            <MenuItem Header="Flip _Horizontal" Click="FlipImageH_Click"/>
+            <MenuItem Header="Flip _Vertical" Click="FlipImageV_Click"/>
+            <MenuItem Header="Rotate _90° Clockwise" Click="RotateImageCw_Click"/>
+            <MenuItem Header="Rotate 9_0° Counter-Clockwise" Click="RotateImageCcw_Click"/>
+            <MenuItem Header="Rotate _180°" Click="RotateImage180_Click"/>
+            <Separator/>
+            <MenuItem Header="_Flatten" InputGesture="Ctrl+Shift+F" Click="Flatten_Click"/>
+          </MenuItem>
+          <MenuItem Header="_Layers">
+            <MenuItem Header="_Add New Layer" InputGesture="Ctrl+Shift+N" Click="AddLayer_Click"/>
+            <MenuItem Header="De_lete Layer" Click="DeleteLayer_Click"/>
+            <MenuItem Header="_Duplicate Layer" InputGesture="Ctrl+Shift+D" Click="DuplicateLayer_Click"/>
+            <MenuItem Header="_Merge Layer Down" InputGesture="Ctrl+M" Click="MergeLayerDown_Click"/>
+            <MenuItem Header="_Import From File..." Click="ImportLayer_Click"/>
+            <Separator/>
+            <MenuItem Header="Flip _Horizontal" Click="FlipLayerH_Click"/>
+            <MenuItem Header="Flip _Vertical" Click="FlipLayerV_Click"/>
+            <MenuItem Header="Rotate _180°" Click="RotateLayer180_Click"/>
+            <MenuItem Header="Rotate / _Zoom..." Click="RotateZoomLayer_Click"/>
+            <Separator/>
+            <MenuItem Header="Move Layer _Up" Click="MoveLayerUp_Click"/>
+            <MenuItem Header="Move Layer D_own" Click="MoveLayerDown_Click"/>
+            <MenuItem Header="Move Layer to _Top" Click="MoveLayerTop_Click"/>
+            <MenuItem Header="Move Layer to _Bottom" Click="MoveLayerBottom_Click"/>
+            <Separator/>
+            <MenuItem Header="Go to _Top Layer" Click="GoToTopLayer_Click"/>
+            <MenuItem Header="Go to _Bottom Layer" Click="GoToBottomLayer_Click"/>
+            <MenuItem Header="Go to Layer _Above" Click="GoToLayerAbove_Click"/>
+            <MenuItem Header="Go to Layer _Below" Click="GoToLayerBelow_Click"/>
+            <MenuItem Header="To_ggle Layer Visibility" Click="ToggleLayerVisibility_Click"/>
+            <Separator/>
+            <MenuItem Header="Layer _Properties..." InputGesture="F4" Click="LayerProperties_Click"/>
+          </MenuItem>
+          <MenuItem x:Name="AdjustmentsMenu" Header="_Adjustments"/>
+          <MenuItem x:Name="EffectsMenu" Header="Effe_cts"/>
+          <MenuItem Header="_Window">
+            <MenuItem Header="_Tools (F5)" Click="ToggleToolsPanel_Click"/>
+            <MenuItem Header="_History (F6)" Click="ToggleHistoryPanel_Click"/>
+            <MenuItem Header="_Layers (F7)" Click="ToggleLayersPanel_Click"/>
+            <MenuItem Header="_Colors (F8)" Click="ToggleColorsPanel_Click"/>
+            <Separator/>
+            <MenuItem Header="_Next Image" InputGesture="Ctrl+Tab" Click="NextImage_Click"/>
+            <MenuItem Header="_Previous Image" InputGesture="Ctrl+Shift+Tab" Click="PreviousImage_Click"/>
+          </MenuItem>
+          <MenuItem Header="Se_ttings" Click="Settings_Click"/>
+          <MenuItem Header="_Help">
+            <MenuItem Header="_About" Click="About_Click"/>
+            <MenuItem Header="_Documentation" Click="Documentation_Click"/>
+            <MenuItem Header="_Plugins" Click="Plugins_Click"/>
+          </MenuItem>
+        </Menu>
+      </Grid>
+    </Border>
+
+    <!-- Document Tab Strip -->
+    <Border Grid.Row="1" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,4,8,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
+            <StackPanel x:Name="TabStrip" Orientation="Horizontal" Spacing="2"/>
+            <Button x:Name="NewTabButton" Classes="icon-btn" Width="28" Height="28" Margin="4,0,0,2" ToolTip.Tip="New image (Ctrl+N)" Click="New_Click"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- Main Workspace -->
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+      <!-- Left Tool Dock -->
+      <Border x:Name="ToolsPanel" Grid.Column="0" Width="52" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="ToolButtons" Margin="7,8" Spacing="3"/>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Center Options Bar + Canvas -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <Border Grid.Row="0" Background="{DynamicResource StudioBg2}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" MinHeight="42">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="OptionsBar" Orientation="Horizontal" Margin="10,4" Spacing="8" VerticalAlignment="Center"/>
+          </ScrollViewer>
+        </Border>
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
+          <Border x:Name="RulerCornerHost" Grid.Row="0" Grid.Column="0" Width="22" Height="22"
+                  Background="{DynamicResource StudioRulerBg}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,1">
+            <TextBlock x:Name="RulerCornerUnit" Text="px" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource StudioTextMuted}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <Border x:Name="HRulerHost" Grid.Row="0" Grid.Column="1" Height="22" Background="{DynamicResource StudioRulerBg}"
+                  BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1">
+            <controls:RulerControl x:Name="HRuler" Orientation="Horizontal"/>
+          </Border>
+          <Border x:Name="VRulerHost" Grid.Row="1" Grid.Column="0" Width="22" Background="{DynamicResource StudioRulerBg}"
+                  BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
+            <controls:RulerControl x:Name="VRuler" Orientation="Vertical"/>
+          </Border>
+          <controls:CanvasControl x:Name="Canvas" Grid.Row="1" Grid.Column="1"/>
+        </Grid>
+      </Grid>
+
+      <!-- Right Studio Inspector: floating cards on the workspace background -->
+      <Border x:Name="RightPanel" Grid.Column="2" Width="312" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1,0,0,0" Padding="8">
+        <Grid x:Name="InspectorGrid" RowDefinitions="Auto,8,*,Auto,190">
+          <!-- Colors -->
+          <Border x:Name="ColorsPanel" Grid.Row="0" Classes="panel-card" MaxHeight="590">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,8,2">
+                <Button x:Name="ColorsHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="colors">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="chevron" Data="M 1,1 L 4.5,4.5 L 8,1" Width="9" Height="6" RenderTransformOrigin="50%,50%" VerticalAlignment="Center"/>
+                    <ContentControl x:Name="ColorsHeaderIcon" VerticalAlignment="Center"/>
+                    <TextBlock Text="COLORS" Classes="section-title"/>
+                  </StackPanel>
+                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                  <Button x:Name="SwapColorsButton" Classes="icon-btn" ToolTip.Tip="Swap primary and secondary (X)" Click="SwapColors_Click"/>
+                  <Button x:Name="ResetColorsButton" Classes="icon-btn" ToolTip.Tip="Reset to black and white (D)" Click="ResetColors_Click"/>
+                </StackPanel>
+              </Grid>
+              <ScrollViewer x:Name="ColorsBody" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,4,12,12">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <!-- Overlapping primary/secondary wells: identical 29×29 squares with the same crisp 1 px ring. The
+                         front well sits in a 2 px cut-out of the panel colour, invisible on the panel and giving a
+                         clean edge where it overlaps the well behind. -->
+                    <Canvas Grid.Column="0" Width="46" Height="44" Margin="0,0,12,0" VerticalAlignment="Center">
+                      <Button x:Name="SecondaryColorButton" Classes="swatch-btn color-well" Canvas.Left="16" Canvas.Top="14" Width="29" Height="29"
+                              CornerRadius="6" Click="SecondaryColor_Click"/>
+                      <Border Canvas.Left="-2" Canvas.Top="-2" Width="33" Height="33" CornerRadius="8" Padding="2"
+                              Background="{DynamicResource StudioBg2}">
+                        <Button x:Name="PrimaryColorButton" Classes="swatch-btn color-well" Width="29" Height="29"
+                                CornerRadius="6" Click="PrimaryColor_Click"/>
+                      </Border>
+                    </Canvas>
+                    <Grid Grid.Column="1" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                      <TextBlock Grid.Row="0" Grid.Column="0" Text="PRIMARY" Classes="caption" VerticalAlignment="Center" Margin="0,0,8,2"/>
+                      <TextBlock x:Name="PrimaryHexText" Grid.Row="0" Grid.Column="1" Text="#FF000000" FontSize="11.5" FontWeight="SemiBold" FontFamily="{DynamicResource MonoFont}" VerticalAlignment="Center" Margin="0,0,0,2"/>
+                      <TextBlock Grid.Row="1" Grid.Column="0" Text="SECONDARY" Classes="caption" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <TextBlock x:Name="SecondaryHexText" Grid.Row="1" Grid.Column="1" Text="#FFFFFFFF" FontSize="11.5" Foreground="{DynamicResource StudioTextMuted}" FontFamily="{DynamicResource MonoFont}" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Grid>
+
+                  <controls:ColorEditor x:Name="PrimaryEditor" ShowPreview="False"/>
+
+                  <StackPanel x:Name="RecentSection" Spacing="5">
+                    <TextBlock Text="RECENT" Classes="caption"/>
+                    <UniformGrid x:Name="RecentColorsPanel" Columns="13" Rows="1"/>
+                  </StackPanel>
+                  <StackPanel Spacing="5">
+                    <TextBlock Text="SWATCHES" Classes="caption"/>
+                    <UniformGrid x:Name="PalettePanel" Columns="13"/>
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+
+          <!-- Layers -->
+          <Border x:Name="LayersPanel" Grid.Row="2" Classes="panel-card">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,10,2">
+                <Button x:Name="LayersHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="layers">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="chevron" Data="M 1,1 L 4.5,4.5 L 8,1" Width="9" Height="6" RenderTransformOrigin="50%,50%" VerticalAlignment="Center"/>
+                    <ContentControl x:Name="LayersHeaderIcon" VerticalAlignment="Center"/>
+                    <TextBlock Text="LAYERS" Classes="section-title"/>
+                  </StackPanel>
+                </Button>
+                <Border Grid.Column="1" Background="{DynamicResource StudioBg3}" CornerRadius="9" Padding="7,1" VerticalAlignment="Center">
+                  <TextBlock x:Name="LayerCountBadge" Text="1" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource StudioTextMuted}"/>
+                </Border>
+              </Grid>
+
+              <Border x:Name="LayersFooter" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,1,0,0" Padding="6,5">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="1">
+                  <Button x:Name="AddLayerBtn" Classes="icon-btn" ToolTip.Tip="Add layer (Ctrl+Shift+N)" Click="AddLayer_Click"/>
+                  <Button x:Name="DuplicateLayerBtn" Classes="icon-btn" ToolTip.Tip="Duplicate layer (Ctrl+Shift+D)" Click="DuplicateLayer_Click"/>
+                  <Button x:Name="DeleteLayerBtn" Classes="icon-btn" ToolTip.Tip="Delete layer" Click="DeleteLayer_Click"/>
+                  <Border Classes="divider-v" Height="14" Margin="4,0"/>
+                  <Button x:Name="MergeLayerBtn" Classes="icon-btn" ToolTip.Tip="Merge down (Ctrl+M)" Click="MergeLayerDown_Click"/>
+                  <Button x:Name="MoveLayerUpBtn" Classes="icon-btn" ToolTip.Tip="Move layer up" Click="MoveLayerUp_Click"/>
+                  <Button x:Name="MoveLayerDownBtn" Classes="icon-btn" ToolTip.Tip="Move layer down" Click="MoveLayerDown_Click"/>
+                  <Border Classes="divider-v" Height="14" Margin="4,0"/>
+                  <Button x:Name="LayerPropsBtn" Classes="icon-btn" ToolTip.Tip="Layer properties (F4)" Click="LayerProperties_Click"/>
+                </StackPanel>
+              </Border>
+
+              <ListBox x:Name="LayerList" Background="Transparent" BorderThickness="0" Padding="6,2,6,6" SelectionChanged="LayerList_SelectionChanged"
+                       PointerPressed="LayerList_PointerPressed" PointerMoved="LayerList_PointerMoved" PointerReleased="LayerList_PointerReleased">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="42">
+                      <Border Grid.Column="0" Classes="sel-bar"/>
+                      <Border Grid.Column="1" Classes="thumb-frame" Width="48" Height="36">
+                        <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                      </Border>
+                      <StackPanel Grid.Column="2" Margin="10,0,4,0" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource StudioTextMuted}"/>
+                      </StackPanel>
+                      <ToggleButton Grid.Column="3" Classes="eye-toggle" IsChecked="{Binding IsVisible, Mode=TwoWay}"
+                                    ToolTip.Tip="Show or hide layer" VerticalAlignment="Center">
+                        <Viewbox Width="15" Height="15">
+                          <Canvas Width="24" Height="24">
+                            <Path Data="M 2.5 12 C 5 7.2, 8.3 5.5, 12 5.5 C 15.7 5.5, 19 7.2, 21.5 12 C 19 16.8, 15.7 18.5, 12 18.5 C 8.3 18.5, 5 16.8, 2.5 12 Z"
+                                  Classes="icon-stroke" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/>
+                            <Ellipse Width="6" Height="6" Canvas.Left="9" Canvas.Top="9" Classes="icon-stroke" StrokeThickness="2"/>
+                          </Canvas>
+                        </Viewbox>
+                      </ToggleButton>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+
+          <GridSplitter x:Name="InspectorSplitter" Grid.Row="3" Classes="card-splitter" ToolTip.Tip="Drag to resize Layers and History"/>
+
+          <!-- History -->
+          <Border x:Name="HistoryPanel" Grid.Row="4" Classes="panel-card">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,8,2">
+                <Button x:Name="HistoryHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="history">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="chevron" Data="M 1,1 L 4.5,4.5 L 8,1" Width="9" Height="6" RenderTransformOrigin="50%,50%" VerticalAlignment="Center"/>
+                    <ContentControl x:Name="HistoryHeaderIcon" VerticalAlignment="Center"/>
+                    <TextBlock Text="HISTORY" Classes="section-title"/>
+                  </StackPanel>
+                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                  <Button x:Name="HistoryUndoBtn" Classes="icon-btn" ToolTip.Tip="Undo (Ctrl+Z)" Click="Undo_Click"/>
+                  <Button x:Name="HistoryRedoBtn" Classes="icon-btn" ToolTip.Tip="Redo (Ctrl+Y)" Click="Redo_Click"/>
+                </StackPanel>
+              </Grid>
+              <ListBox x:Name="HistoryList" Background="Transparent" BorderThickness="0" Padding="6,0,6,6" SelectionChanged="HistoryList_SelectionChanged">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="Auto,Auto,*" Height="24" Opacity="{Binding RowOpacity}">
+                      <Border Grid.Column="0" Classes="sel-bar" Margin="0,3,8,3"/>
+                      <Ellipse Grid.Column="1" Width="7" Height="7" Fill="#3B82F6" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                      <Ellipse Grid.Column="1" Width="7" Height="7" Stroke="{DynamicResource StudioBorderStrong}" StrokeThickness="1.4" IsVisible="{Binding !IsCurrent}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Bottom Status Bar -->
+    <Border Grid.Row="3" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,1,0,0" Height="30">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border Classes="status-chip" ToolTip.Tip="Pointer position">
+            <TextBlock x:Name="StatusPosition" Text="0, 0 px" MinWidth="78"/>
+          </Border>
+          <Border Classes="status-chip" ToolTip.Tip="Selection size">
+            <TextBlock x:Name="StatusSelection"/>
+          </Border>
+          <Border Classes="status-chip" ToolTip.Tip="Image size and resolution">
+            <TextBlock x:Name="StatusSize"/>
+          </Border>
+        </StackPanel>
+        <TextBlock x:Name="StatusMessage" Grid.Column="1" FontSize="11" Foreground="{DynamicResource StudioTextMuted}" Margin="12,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <Border Grid.Column="2" Classes="status-chip" Padding="2,0" Height="24">
+          <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <Button x:Name="ZoomOutBtn" Classes="icon-btn" Width="22" Height="20" ToolTip.Tip="Zoom out" Click="ZoomOut_Click"/>
+            <controls:StudioTrackSlider x:Name="ZoomSlider" Width="110" Minimum="0" Maximum="1000" Value="571" VerticalAlignment="Center"/>
+            <Button x:Name="ZoomInBtn" Classes="icon-btn" Width="22" Height="20" ToolTip.Tip="Zoom in" Click="ZoomIn_Click"/>
+            <TextBlock x:Name="StatusZoom" FontWeight="SemiBold" MinWidth="46" Margin="4,0" TextAlignment="Center" VerticalAlignment="Center"/>
+            <Button x:Name="ZoomFitBtn" Classes="icon-btn" Width="24" Height="20" ToolTip.Tip="Zoom to window (Ctrl+B)" Click="ZoomWindow_Click"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,678 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using BitBrush.App.Controls;
+using BitBrush.App.Services;
+using BitBrush.Core;
+using BitBrush.IO;
+
+namespace BitBrush.App.Dialogs;
+
+internal static class Dlg
+{
+    public static void InitModal(Window w, double width, bool autoHeight = true)
+    {
+        w.Classes.Add("studio-modal");
+        w.Width = width;
+        w.CanResize = false;
+        w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        if (BrandIconService.WindowIcon is { } windowIcon) w.Icon = windowIcon;
+        if (autoHeight) w.SizeToContent = SizeToContent.Height;
+    }
+
+    public static Button MakeButton(string text, Action click, bool primary = false, bool isCancel = false)
+    {
+        var button = new Button
+        {
+            Content = text,
+            Classes = { "dialog-btn" },
+            IsDefault = primary,
+            IsCancel = isCancel,
+        };
+        if (primary) button.Classes.Add("accent");
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    public static StudioNumberStepper Stepper(double value, double min, double max, double increment = 1, double width = 148)
+        => new(value, min, max, increment, increment < 0.1 ? "0.00" : increment < 1 ? "0.0" : "0")
+        {
+            Width = width,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+
+    public static Control FormRow(string label, Control control, double labelWidth = 140)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"{labelWidth},*"), MinHeight = 28 };
+        var tb = new TextBlock
+        {
+            Text = label,
+            FontSize = 12,
+            Opacity = 0.82,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(tb, 0);
+        Grid.SetColumn(control, 1);
+        grid.Children.Add(tb);
+        grid.Children.Add(control);
+        return grid;
+    }
+
+    public static Control SliderRow(string label, double value, double min, double max, double step, string format,
+        out StudioTrackSlider slider, out TextBlock readout, double labelWidth = 140)
+    {
+        slider = new StudioTrackSlider(value, min, max, step)
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Width = double.NaN,
+        };
+        readout = new TextBlock
+        {
+            Text = value.ToString(format, CultureInfo.InvariantCulture),
+            FontSize = 11.5,
+            FontFamily = new FontFamily("monospace"),
+            Width = 44,
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = 0.88,
+        };
+        var r = readout;
+        slider.ValueChanged += v => r.Text = v.ToString(format, CultureInfo.InvariantCulture);
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
+        Grid.SetColumn(slider, 0);
+        Grid.SetColumn(readout, 2);
+        row.Children.Add(slider);
+        row.Children.Add(readout);
+        return FormRow(label, row, labelWidth);
+    }
+
+    public static Border Card(params Control[] rows)
+    {
+        var stack = new StackPanel { Spacing = 8 };
+        foreach (var r in rows) stack.Children.Add(r);
+        return new Border
+        {
+            Classes = { "dialog-card" },
+            Child = stack,
+        };
+    }
+
+    public static StackPanel Section(string title, params Control[] rows) => new()
+    {
+        Spacing = 4,
+        Children =
+        {
+            new TextBlock { Text = title.ToUpperInvariant(), Classes = { "dialog-section" } },
+            Card(rows),
+        },
+    };
+
+    public static Control Shell(Control body, Control? leftFooter, params Control[] rightButtons)
+    {
+        var right = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        foreach (var b in rightButtons) right.Children.Add(b);
+
+        var footerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        if (leftFooter is not null)
+        {
+            Grid.SetColumn(leftFooter, 0);
+            footerGrid.Children.Add(leftFooter);
+        }
+        Grid.SetColumn(right, 2);
+        footerGrid.Children.Add(right);
+
+        var footer = new Border
+        {
+            Classes = { "dialog-footer" },
+            Child = footerGrid,
+        };
+
+        var root = new DockPanel();
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        if (body is Border bdr)
+        {
+            bdr.Padding = new Thickness(18, 16);
+            root.Children.Add(bdr);
+        }
+        else
+        {
+            root.Children.Add(new Border { Padding = new Thickness(18, 16), Child = body });
+        }
+        return root;
+    }
+
+    public static Control Shell(Control body, params Control[] rightButtons) => Shell(body, null, rightButtons);
+}
+
+public sealed class NewImageDialog : Window
+{
+    private readonly StudioNumberStepper _width;
+    private readonly StudioNumberStepper _height;
+    private readonly StudioNumberStepper _dpi;
+    private readonly ComboBox _unit;
+    private readonly ComboBox _background;
+
+    public NewImageDialog()
+    {
+        Title = "New Image";
+        Dlg.InitModal(this, 410);
+        _width = Dlg.Stepper(800, 1, 100000);
+        _height = Dlg.Stepper(600, 1, 100000);
+        _dpi = Dlg.Stepper(96, 1, 1200);
+        _unit = new ComboBox
+        {
+            ItemsSource = new[] { "Pixels", "Inches", "Centimeters" },
+            SelectedIndex = (int)Services.SettingsMapper.ParseUnit(App.Settings.Units),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _background = new ComboBox { ItemsSource = new[] { "White", "Transparent", "Primary color", "Secondary color" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+
+        var body = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                Dlg.Section("Dimensions",
+                    Dlg.FormRow("Width (px)", _width),
+                    Dlg.FormRow("Height (px)", _height),
+                    Dlg.FormRow("Resolution (DPI)", _dpi),
+                    Dlg.FormRow("Units", _unit)),
+                Dlg.Section("Canvas",
+                    Dlg.FormRow("Background", _background)),
+            },
+        };
+        Content = Dlg.Shell(body,
+            Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
+            Dlg.MakeButton("Create", () => Close(true), primary: true));
+    }
+
+    public int ImageWidth => (int)_width.Value;
+    public int ImageHeight => (int)_height.Value;
+    public double Dpi => _dpi.Value;
+    public MeasurementUnit Unit => _unit.SelectedIndex switch { 1 => MeasurementUnit.Inch, 2 => MeasurementUnit.Centimeter, _ => MeasurementUnit.Pixel };
+    public int BackgroundIndex => _background.SelectedIndex;
+}
+
+public sealed class ResizeDialog : Window
+{
+    private readonly StudioNumberStepper _width;
+    private readonly StudioNumberStepper _height;
+    private readonly StudioNumberStepper _percent;
+    private readonly CheckBox _aspect;
+    private readonly CheckBox _gamma;
+    private readonly ComboBox _mode;
+    private readonly ComboBox _resampling;
+    private readonly int _originalWidth;
+    private readonly int _originalHeight;
+    private bool _updating;
+
+    public ResizeDialog(int width, int height, ResamplingAlgorithm current)
+    {
+        _originalWidth = width;
+        _originalHeight = height;
+        Title = "Resize Image";
+        Dlg.InitModal(this, 450);
+
+        _width = Dlg.Stepper(width, 1, 100000);
+        _height = Dlg.Stepper(height, 1, 100000);
+        _percent = Dlg.Stepper(100, 1, 10000);
+        _aspect = new CheckBox { Content = "Maintain aspect ratio", IsChecked = true, FontSize = 12 };
+        _gamma = new CheckBox { Content = "Use gamma correction", IsChecked = false, FontSize = 12 };
+        _mode = new ComboBox { ItemsSource = new[] { "By absolute size", "By percentage" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        _resampling = new ComboBox
+        {
+            ItemsSource = new[] { "Nearest Neighbor", "Bilinear", "Bicubic", "Bicubic (Smooth)", "Fant", "Lanczos", "Supersampling", "Adaptive (Fast)", "Adaptive (High Quality)" },
+            SelectedIndex = current switch
+            {
+                ResamplingAlgorithm.NearestNeighbor => 0,
+                ResamplingAlgorithm.Bilinear => 1,
+                ResamplingAlgorithm.Bicubic => 2,
+                ResamplingAlgorithm.CubicSmooth => 3,
+                ResamplingAlgorithm.Fant => 4,
+                ResamplingAlgorithm.Lanczos3 => 5,
+                ResamplingAlgorithm.SuperSampling => 6,
+                ResamplingAlgorithm.AdaptiveFast => 7,
+                _ => 8,
+            },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+
+        var body = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                Dlg.Section("Dimensions",
+                    Dlg.FormRow("Mode", _mode),
+                    Dlg.FormRow("Width (px)", _width),
+                    Dlg.FormRow("Height (px)", _height),
+                    Dlg.FormRow("Scale (%)", _percent),
+                    _aspect),
+                Dlg.Section("Quality",
+                    Dlg.FormRow("Resampling", _resampling),
+                    _gamma),
+            },
+        };
+        Content = Dlg.Shell(body,
+            Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
+            Dlg.MakeButton("Resize", () => Close(true), primary: true));
+
+        _width.ValueChanged += _ => SyncFromWidth();
+        _height.ValueChanged += _ => SyncFromHeight();
+        _percent.ValueChanged += _ => SyncFromPercent();
+        _mode.SelectionChanged += (_, _) =>
+        {
+            bool pct = _mode.SelectedIndex == 1;
+            _percent.IsEnabled = pct;
+            _percent.Opacity = pct ? 1.0 : 0.45;
+            _width.IsEnabled = !pct;
+            _width.Opacity = pct ? 0.45 : 1.0;
+            _height.IsEnabled = !pct;
+            _height.Opacity = pct ? 0.45 : 1.0;
+        };
+        _percent.IsEnabled = false;
+        _percent.Opacity = 0.45;
+    }
+
+    private void SyncFromWidth()
+    {
+        if (_updating || _aspect.IsChecked != true) return;
+        _updating = true;
+        _height.Value = Math.Max(1, Math.Round(_width.Value * _originalHeight / _originalWidth));
+        _updating = false;
+    }
+
+    private void SyncFromHeight()
+    {
+        if (_updating || _aspect.IsChecked != true) return;
+        _updating = true;
+        _width.Value = Math.Max(1, Math.Round(_height.Value * _originalWidth / _originalHeight));
+        _updating = false;
+    }
+
+    private void SyncFromPercent()
+    {
+        if (_updating) return;
+        _updating = true;
+        double p = _percent.Value / 100.0;
+        _width.Value = Math.Max(1, Math.Round(_originalWidth * p));
+        _height.Value = Math.Max(1, Math.Round(_originalHeight * p));
+        _updating = false;
+    }
+
+    public int NewWidth => _mode.SelectedIndex == 1
+        ? Math.Max(1, (int)Math.Round(_originalWidth * _percent.Value / 100.0))
+        : (int)_width.Value;
+    public int NewHeight => _mode.SelectedIndex == 1
+        ? Math.Max(1, (int)Math.Round(_originalHeight * _percent.Value / 100.0))
+        : (int)_height.Value;
+    public bool GammaCorrect => _gamma.IsChecked == true;
+    public ResamplingAlgorithm Algorithm => _resampling.SelectedIndex switch
+    {
+        0 => ResamplingAlgorithm.NearestNeighbor,
+        1 => ResamplingAlgorithm.Bilinear,
+        2 => ResamplingAlgorithm.Bicubic,
+        3 => ResamplingAlgorithm.CubicSmooth,
+        4 => ResamplingAlgorithm.Fant,
+        5 => ResamplingAlgorithm.Lanczos3,
+        6 => ResamplingAlgorithm.SuperSampling,
+        7 => ResamplingAlgorithm.AdaptiveFast,
+        _ => ResamplingAlgorithm.AdaptiveBestQuality,
+    };
+}
+
+public sealed class CanvasSizeDialog : Window
+{
+    private readonly StudioNumberStepper _width;
+    private readonly StudioNumberStepper _height;
+    private readonly ComboBox _fill;
+    private readonly Button[] _anchorButtons = new Button[9];
+    private int _anchorIndex = 4;
+
+    public CanvasSizeDialog(int width, int height)
+    {
+        Title = "Canvas Size";
+        Dlg.InitModal(this, 430);
+        _width = Dlg.Stepper(width, 1, 100000);
+        _height = Dlg.Stepper(height, 1, 100000);
+        _fill = new ComboBox { ItemsSource = new[] { "White", "Transparent", "Secondary color" }, SelectedIndex = 2, HorizontalAlignment = HorizontalAlignment.Stretch };
+
+        string[] arrows = { "↖", "↑", "↗", "←", "•", "→", "↙", "↓", "↘" };
+        string[] names = { "Top-left", "Top", "Top-right", "Left", "Center", "Right", "Bottom-left", "Bottom", "Bottom-right" };
+        var anchorGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        for (int i = 0; i < 9; i++)
+        {
+            int idx = i;
+            var btn = new Button
+            {
+                Classes = { "anchor-cell" },
+                Content = new TextBlock { Text = arrows[i], FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                Margin = new Thickness(1.5),
+            };
+            ToolTip.SetTip(btn, names[i]);
+            btn.Click += (_, _) => SelectAnchor(idx);
+            Grid.SetRow(btn, i / 3);
+            Grid.SetColumn(btn, i % 3);
+            _anchorButtons[i] = btn;
+            anchorGrid.Children.Add(btn);
+        }
+        SelectAnchor(4);
+
+        var body = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                Dlg.Section("New Canvas Dimensions",
+                    Dlg.FormRow("Width (px)", _width),
+                    Dlg.FormRow("Height (px)", _height)),
+                Dlg.Section("Anchor & Fill",
+                    Dlg.FormRow("Anchor position", anchorGrid),
+                    Dlg.FormRow("Extended area fill", _fill)),
+            },
+        };
+        Content = Dlg.Shell(body,
+            Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
+            Dlg.MakeButton("Apply", () => Close(true), primary: true));
+    }
+
+    private void SelectAnchor(int index)
+    {
+        _anchorIndex = index;
+        for (int i = 0; i < 9; i++)
+        {
+            if (i == index)
+            {
+                if (!_anchorButtons[i].Classes.Contains("anchor-active"))
+                    _anchorButtons[i].Classes.Add("anchor-active");
+            }
+            else
+            {
+                _anchorButtons[i].Classes.Remove("anchor-active");
+            }
+        }
+    }
+
+    public int NewWidth => (int)_width.Value;
+    public int NewHeight => (int)_height.Value;
+    public int AnchorIndex => _anchorIndex;
+    public int FillIndex => _fill.SelectedIndex;
+}
+
+public sealed class LayerPropertiesDialog : Window
+{
+    private readonly TextBox _name;
+    private readonly CheckBox _visible;
+    private readonly StudioTrackSlider _opacity;
+    private readonly ComboBox _blend;
+
+    public LayerPropertiesDialog(Layer layer)
+    {
+        Title = "Layer Properties";
+        Dlg.InitModal(this, 410);
+        _name = new TextBox { Text = layer.Name, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
+        _visible = new CheckBox { Content = "Layer is visible", IsChecked = layer.Visible, FontSize = 12 };
+        var opacityRow = Dlg.SliderRow("Opacity", layer.Opacity, 0, 255, 1, "0", out _opacity, out var opacityReadout, 110);
+        opacityReadout.Text = $"{layer.Opacity * 100 / 255}%";
+        _opacity.ValueChanged += v =>
+        {
+            opacityReadout.Text = $"{(int)Math.Round(v * 100 / 255)}%";
+            PreviewChanged?.Invoke();
+        };
+        _blend = new ComboBox
+        {
+            ItemsSource = Enum.GetValues<LayerBlendMode>().Select(m => m.DisplayName()).ToArray(),
+            SelectedIndex = (int)layer.BlendMode,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _blend.SelectionChanged += (_, _) => PreviewChanged?.Invoke();
+        _visible.IsCheckedChanged += (_, _) => PreviewChanged?.Invoke();
+
+        var body = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                Dlg.Section("General",
+                    Dlg.FormRow("Name", _name, 110),
+                    _visible),
+                Dlg.Section("Compositing",
+                    Dlg.FormRow("Blend mode", _blend, 110),
+                    opacityRow),
+            },
+        };
+        Content = Dlg.Shell(body,
+            Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
+            Dlg.MakeButton("OK", () => Close(true), primary: true));
+    }
+
+    /// <summary>Raised whenever visibility, blend mode or opacity changes, so the canvas can preview it live.</summary>
+    public event Action? PreviewChanged;
+
+    public string LayerName => string.IsNullOrWhiteSpace(_name.Text) ? "Layer" : _name.Text!;
+    public bool ResultVisible => _visible.IsChecked == true;
+    public byte ResultOpacity => (byte)Math.Round(_opacity.Value);
+    public LayerBlendMode BlendMode => (LayerBlendMode)_blend.SelectedIndex;
+}
+
+public sealed class ColorPickerDialog : Window
+{
+    private readonly ColorEditor _editor;
+
+    public ColorPickerDialog(ColorBgra initial, bool showAlpha = true)
+    {
+        Title = "Choose Color";
+        Dlg.InitModal(this, 340);
+        _editor = new ColorEditor(showAlpha) { Color = initial };
+        Content = Dlg.Shell(new Border { Child = _editor },
+            Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
+            Dlg.MakeButton("OK", () => Close(true), primary: true));
+    }
+
+    public ColorBgra SelectedColor => _editor.Color;
+}
+
+public sealed class AboutDialog : Window
+{
+    public AboutDialog(string version)
+    {
+        Title = "About BitBrushLX";
+        Dlg.InitModal(this, 450);
+
+        Control aboutIcon;
+        if (BrandIconService.UiBitmap is { } aboutBmp)
+        {
+            var img = new Image { Source = aboutBmp, Width = 48, Height = 48, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+            aboutIcon = img;
+        }
+        else
+        {
+            aboutIcon = ToolIcons.CreateActionIcon("logo", 48);
+        }
+
+        var header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 14,
+            Children =
+            {
+                aboutIcon,
+                new StackPanel
+                {
+                    Spacing = 2,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new TextBlock { Text = "BitBrushLX", FontSize = 20, FontWeight = FontWeight.Bold },
+                        new TextBlock { Text = $"Version {version} · Linux-first raster editor", FontSize = 12, Opacity = 0.72 },
+                    },
+                },
+            },
+        };
+
+        var infoCard = Dlg.Card(
+            new TextBlock
+            {
+                Text = "BitBrushLX — a Linux-first raster image editor. Code, assets, strings and the .bblx format are original to BitBrushLX.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+                LineHeight = 18,
+                Opacity = 0.86,
+            },
+            new TextBlock
+            {
+                Text = "Licence: MIT. Third-party components are listed in docs/THIRD-PARTY.md.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11.5,
+                Opacity = 0.65,
+            });
+
+        var body = new StackPanel { Spacing = 14, Children = { header, infoCard } };
+        Content = Dlg.Shell(body, Dlg.MakeButton("Close", Close, primary: true, isCancel: true));
+    }
+}
+
+public sealed class ProgressDialog : Window
+{
+    private readonly ProgressBar _bar;
+    private readonly TextBlock _status;
+    private readonly CancellationTokenSource _cts = new();
+
+    public ProgressDialog(string title, string message)
+    {
+        Title = title;
+        Dlg.InitModal(this, 410);
+        _bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 0, Height = 6, CornerRadius = new CornerRadius(3) };
+        _status = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
+
+        var body = new StackPanel
+        {
+            Spacing = 12,
+            Children = { _status, _bar },
+        };
+        Content = Dlg.Shell(body, Dlg.MakeButton("Cancel", () => { _cts.Cancel(); Close(); }, isCancel: true));
+    }
+
+    public CancellationToken Token => _cts.Token;
+
+    public void Report(double value)
+    {
+        if (Dispatcher.UIThread.CheckAccess()) { _bar.Value = Math.Clamp(value, 0, 1); _status.Text = $"Rendering… {value * 100:0}%"; }
+        else Dispatcher.UIThread.Post(() => { _bar.Value = Math.Clamp(value, 0, 1); _status.Text = $"Rendering… {value * 100:0}%"; });
+    }
+}
+
+public sealed class ConfirmDialog : Window
+{
+    private bool _result;
+
+    public ConfirmDialog(string title, string message, string yes = "OK", string no = "Cancel")
+    {
+        Title = title;
+        Dlg.InitModal(this, 430);
+        MaxHeight = 460;
+
+        var msg = new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12.5,
+            LineHeight = 18,
+        };
+        var body = new ScrollViewer
+        {
+            MaxHeight = 320,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            Content = msg,
+        };
+
+        var buttons = string.Equals(yes, no, StringComparison.OrdinalIgnoreCase)
+            ? new Control[] { Dlg.MakeButton(yes, () => { _result = true; Close(true); }, primary: true, isCancel: true) }
+            : new Control[]
+            {
+                Dlg.MakeButton(no, () => { _result = false; Close(false); }, isCancel: true),
+                Dlg.MakeButton(yes, () => { _result = true; Close(true); }, primary: true),
+            };
+        Content = Dlg.Shell(body, buttons);
+    }
+
+    public bool Result => _result;
+}
+
+public enum UnsavedChoice
+{
+    Save,
+    DontSave,
+    Cancel,
+}
+
+public sealed class UnsavedChangesDialog : Window
+{
+    private UnsavedChoice _choice = UnsavedChoice.Cancel;
+
+    public UnsavedChangesDialog(string documentName)
+    {
+        Title = "Unsaved Changes";
+        Dlg.InitModal(this, 430);
+
+        var badge = new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(18),
+            Background = new SolidColorBrush(Color.FromArgb(40, 245, 158, 11)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(110, 245, 158, 11)),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = new TextBlock
+            {
+                Text = "!",
+                FontSize = 18,
+                FontWeight = FontWeight.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+
+        var textStack = new StackPanel
+        {
+            Spacing = 4,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = $"Save changes to “{documentName}” before closing?", FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Your unsaved edits will be lost if you close without saving.", FontSize = 11.5, Opacity = 0.72, TextWrapping = TextWrapping.Wrap },
+            },
+        };
+
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,14,*") };
+        Grid.SetColumn(badge, 0);
+        Grid.SetColumn(textStack, 2);
+        body.Children.Add(badge);
+        body.Children.Add(textStack);
+
+        Content = Dlg.Shell(body,
+            Dlg.MakeButton("Cancel", () => { _choice = UnsavedChoice.Cancel; Close(); }, isCancel: true),
+            Dlg.MakeButton("Don't Save", () => { _choice = UnsavedChoice.DontSave; Close(); }),
+            Dlg.MakeButton("Save", () => { _choice = UnsavedChoice.Save; Close(); }, primary: true));
+    }
+
+    public UnsavedChoice Choice => _choice;
+}
