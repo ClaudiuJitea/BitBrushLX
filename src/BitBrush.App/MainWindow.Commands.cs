@@ -897,7 +897,7 @@ public sealed partial class MainWindow
 
     private async void About_Click(object? sender, RoutedEventArgs e)
     {
-        var dialog = new AboutDialog(typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.1.1");
+        var dialog = new AboutDialog(typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.1.2");
         await dialog.ShowDialog(this);
     }
 

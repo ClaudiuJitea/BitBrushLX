@@ -7,12 +7,15 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        BitBrush.App.Services.StartupNotification.Capture();
         App.StartupFiles.AddRange(args.Where(File.Exists));
         App.SingleInstance = new BitBrush.App.Services.SingleInstance();
         if (!App.SingleInstance.TryAcquire(App.StartupFiles))
         {
             App.SingleInstance.Dispose();
             App.SingleInstance = null;
+            // The files went to the running instance; end this launch's busy cursor now.
+            BitBrush.App.Services.StartupNotification.Complete();
             return 0;
         }
         try

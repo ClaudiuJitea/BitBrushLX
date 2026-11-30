@@ -9,5 +9,5 @@ Terminal=false
 Categories=Graphics;2DGraphics;RasterGraphics;
 MimeType=image/png;image/jpeg;image/bmp;image/gif;image/tiff;image/webp;image/x-tga;image/vnd-ms.dds;application/x-bblx;
 Keywords=image;editor;paint;raster;layers;
-StartupNotify=false
+StartupNotify=true
 StartupWMClass=bitbrushlx

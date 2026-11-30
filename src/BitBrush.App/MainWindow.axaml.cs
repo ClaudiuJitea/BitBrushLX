@@ -69,6 +69,11 @@ public sealed partial class MainWindow : Window
         KeyUp += OnKeyUp;
         TextInput += OnCanvasTextInput;
         _autosaveTimer.Start();
+        Opened += (_, _) =>
+        {
+            // Tell the desktop shell the launch is complete (busy cursor off, dock icon on) — see StartupNotification.
+            if (TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle) StartupNotification.Complete(handle.Handle);
+        };
         Opened += async (_, _) => await CheckRecoveryAsync();
         SetupDragDrop();
         if (App.SingleInstance is { } singleInstance)
