@@ -311,7 +311,8 @@ public sealed class EffectDialog : Window
         _effect = effect;
         _context = context;
         _source = context.Original;
-        _selection = context.Selection is { IsEmpty: false } sel ? sel : null;
+        // The clip mask; effects that draw outside the selection still see it in _effectContext.Selection.
+        _selection = EffectRenderer.ClipFor(effect, context.Selection);
         _config = EffectRegistry.CreateConfig(effect);
         _effectContext = new EffectContext
         {
@@ -665,9 +666,14 @@ public sealed class EffectDialog : Window
             case EffectPropertyType.File:
             {
                 var spec = p.Spec as EffectFileSpec;
+                // A spec that allows the clipboard uses the copied image while no file is chosen.
+                var clip = spec is { AllowClipboard: true } ? _context.Clipboard : null;
+                bool allowClipboard = spec is { AllowClipboard: true };
+                string Label(string path) => !string.IsNullOrEmpty(path) || !allowClipboard ? FileLabel(path)
+                    : clip is null ? "Clipboard has no image: choose a file" : $"Clipboard image ({clip.Width} × {clip.Height})";
                 var pathText = new TextBlock
                 {
-                    Text = FileLabel(_config.GetString(p.Name)),
+                    Text = Label(_config.GetString(p.Name)),
                     FontSize = 12,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -685,15 +691,16 @@ public sealed class EffectDialog : Window
                     });
                     if (files.Count == 0) return;
                     string path = files[0].Path.LocalPath;
-                    pathText.Text = FileLabel(path);
+                    pathText.Text = Label(path);
                     ToolTip.SetTip(pathText, path);
                     _config[p.Name] = path;
                     SchedulePreview();
                 };
-                var clear = new Button { Content = "Clear", Classes = { "dialog-btn" } };
+                var clear = new Button { Content = allowClipboard ? "Use clipboard" : "Clear", Classes = { "dialog-btn" } };
                 clear.Click += (_, _) =>
                 {
-                    pathText.Text = FileLabel(string.Empty);
+                    pathText.Text = Label(string.Empty);
+                    ToolTip.SetTip(pathText, null);
                     _config[p.Name] = string.Empty;
                     SchedulePreview();
                 };

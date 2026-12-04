@@ -15,6 +15,7 @@ public sealed class PixelateEffect : EffectBase
     public override string Id => "pixelate";
     public override string Name => "Pixelate";
     public override string Category => "Stylize";
+    public override string Description => "Turns the picture into large square cells.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -117,6 +118,7 @@ public sealed class MosaicEffect : EffectBase
     public override string Id => "mosaic";
     public override string Name => "Mosaic";
     public override string Category => "Stylize";
+    public override string Description => "Rebuilds the picture from square or hexagonal tiles separated by grout lines.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -233,6 +235,7 @@ public sealed class CrystalizeEffect : EffectBase
     public override string Id => "crystalize";
     public override string Name => "Crystalize";
     public override string Category => "Stylize";
+    public override string Description => "Breaks the picture into irregular crystal-shaped cells of flat colour.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -322,6 +325,7 @@ public sealed class StainedGlassEffect : EffectBase
     public override string Id => "stained-glass";
     public override string Name => "Stained Glass";
     public override string Category => "Stylize";
+    public override string Description => "Breaks the picture into irregular glass cells with dark lead lines and bevelled edges.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -402,6 +406,7 @@ public sealed class PointillismEffect : EffectBase
     public override string Id => "pointillism";
     public override string Name => "Pointillism";
     public override string Category => "Artistic";
+    public override string Description => "Repaints the picture with dots of colour on a background, like a pointillist painting.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -455,6 +460,7 @@ public sealed class OilPaintingEffect : EffectBase
     public override string Id => "oil-painting";
     public override string Name => "Oil Painting";
     public override string Category => "Artistic";
+    public override string Description => "Repaints the picture with thick brush strokes of flattened colour.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -524,6 +530,7 @@ public sealed class HalftoneEffect : EffectBase
     public override string Id => "halftone";
     public override string Name => "Halftone";
     public override string Category => "Artistic";
+    public override string Description => "Reproduces the picture with printing-press dots, lines or crosses on angled CMYK screens.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -595,6 +602,7 @@ public sealed class OrderedDitherEffect : EffectBase
     public override string Id => "ordered-dither";
     public override string Name => "Ordered Dither";
     public override string Category => "Color";
+    public override string Description => "Reduces the colour levels with a regular Bayer dither pattern.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -653,6 +661,7 @@ public sealed class QuantizeEffect : EffectBase
     public override string Id => "quantize";
     public override string Name => "Quantize / Dither";
     public override string Category => "Color";
+    public override string Description => "Reduces the picture to a limited palette of colours, with optional dithering.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -696,6 +705,7 @@ public sealed class InkSketchEffect : EffectBase
     public override string Id => "ink-sketch";
     public override string Name => "Ink Sketch";
     public override string Category => "Artistic";
+    public override string Description => "Turns the picture into an inked drawing with optional colouring.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -726,6 +736,7 @@ public sealed class PencilSketchEffect : EffectBase
     public override string Id => "pencil-sketch";
     public override string Name => "Pencil Sketch";
     public override string Category => "Artistic";
+    public override string Description => "Turns the picture into a grey pencil drawing.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -762,6 +773,7 @@ public sealed class LinocutEffect : EffectBase
     public override string Id => "linocut";
     public override string Name => "Linocut";
     public override string Category => "Artistic";
+    public override string Description => "Turns the picture into a two-colour carved print of lines, cross-hatching or waves.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -816,6 +828,7 @@ public sealed class SoftenPortraitEffect : EffectBase
     public override string Id => "soften-portrait";
     public override string Name => "Soften Portrait";
     public override string Category => "Photo";
+    public override string Description => "Softens skin and adds warmth and light for flattering portraits.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -848,6 +861,7 @@ public sealed class FrostedGlassEffect : EffectBase
     public override string Id => "frosted-glass";
     public override string Name => "Frosted Glass";
     public override string Category => "Stylize";
+    public override string Description => "Scatters pixels randomly, as if seen through frosted glass.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -869,7 +883,7 @@ public sealed class FrostedGlassEffect : EffectBase
                     double radius = minR + Math.Pow(h2, exponent) * (maxR - minR);
                     int sx = (int)Math.Round(x + Math.Cos(theta) * radius);
                     int sy = (int)Math.Round(y + Math.Sin(theta) * radius);
-                    var c = r.Source.GetPixel(sx, sy);
+                    var c = r.Source[Math.Clamp(sx, 0, r.Source.Width - 1), Math.Clamp(sy, 0, r.Source.Height - 1)];
                     double aa = c.A / 255.0;
                     b += c.B * aa; g += c.G * aa; rr += c.R * aa; a += aa; wsum += 1;
                 }

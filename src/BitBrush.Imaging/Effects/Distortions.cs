@@ -166,6 +166,7 @@ public sealed class BulgeEffect : EffectBase
     public override string Id => "bulge";
     public override string Name => "Bulge";
     public override string Category => "Distort";
+    public override string Description => "Pushes the picture outwards from a centre point (or pinches it inwards with negative strength).";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -202,6 +203,7 @@ public sealed class DentsEffect : EffectBase
     public override string Id => "dents";
     public override string Name => "Dents";
     public override string Category => "Distort";
+    public override string Description => "Distorts the picture with random, liquid-like ripples and dents.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -251,6 +253,7 @@ public sealed class TwistEffect : EffectBase
     public override string Id => "twist";
     public override string Name => "Twist";
     public override string Category => "Distort";
+    public override string Description => "Twists the picture around a centre point, strongest at the middle.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -286,6 +289,7 @@ public sealed class SpherizeEffect : EffectBase
     public override string Id => "spherize";
     public override string Name => "Spherize";
     public override string Category => "Distort";
+    public override string Description => "Wraps the picture around a sphere, magnifying (or shrinking) the middle.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -318,6 +322,7 @@ public sealed class PolarInversionEffect : EffectBase
     public override string Id => "polar-inversion";
     public override string Name => "Polar Inversion";
     public override string Category => "Distort";
+    public override string Description => "Turns the picture inside out around a centre point.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -354,6 +359,7 @@ public sealed class TileReflectionEffect : EffectBase
     public override string Id => "tile-reflection";
     public override string Name => "Tile Reflection";
     public override string Category => "Distort";
+    public override string Description => "Covers the picture with rotated, curved glass tiles that reflect it.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -401,6 +407,7 @@ public sealed class WavesEffect : EffectBase
     public override string Id => "waves";
     public override string Name => "Waves";
     public override string Category => "Distort";
+    public override string Description => "Ripples the picture with horizontal, vertical or radial waves of a chosen shape.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -468,6 +475,7 @@ public sealed class RotateZoomEffect : EffectBase
     public override string Id => "rotate-zoom";
     public override string Name => "Rotate / Zoom";
     public override string Category => "Distort";
+    public override string Description => "Rotates, pans and zooms the layer, optionally tiling it to fill the edges.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -501,6 +509,7 @@ public sealed class StraightenEffect : EffectBase
     public override string Id => "straighten";
     public override string Name => "Straighten";
     public override string Category => "Distort";
+    public override string Description => "Rotates the picture by a small angle to level a tilted horizon.";
 
     public override void Render(EffectRenderRequest r)
     {

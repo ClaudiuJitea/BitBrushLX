@@ -152,49 +152,93 @@ public sealed class TextFactoryEffect : BoltEffect
         if (r.Config.GetBool("AllCaps")) text = text.ToUpperInvariant();
         if (text.Length == 0) { r.Progress?.Report(1); return; }
         int scale = Math.Max(1, r.Config.GetInt("FontSize") / 10);
-        int outline = r.Config.GetInt("OutlineSize") * scale;
         var fill = r.Config.GetColor("FillColor").WithAlpha(255);
         var outlineColor = r.Config.GetColor("OutlineColor").WithAlpha(255);
-        var shadowColor = r.Config.GetColor("ShadowColor").WithAlpha((byte)(255 * r.Config.GetDouble("ShadowStrength")));
+        var shadowColor = r.Config.GetColor("ShadowColor").WithAlpha((byte)Math.Round(255 * Math.Clamp(r.Config.GetDouble("ShadowStrength"), 0, 1)));
+        var hilight = r.Config.GetColor("D3DHilightColor");
+        double d3dStrength = Math.Clamp(r.Config.GetDouble("D3DStrength"), 0, 1);
         int shadowLength = r.Config.GetInt("ShadowLength");
         double shadowAngle = r.Config.GetDouble("ShadowDirection") * Math.PI / 180;
         int depth = r.Config.GetInt("D3DDepth");
         var location = r.Config.GetPoint("Location");
         double x = roi.X + roi.Width * location.X;
         double y = roi.Y + roi.Height * location.Y;
-        int jumble = Math.Abs(r.Config.GetInt("JumbleAmount"));
+        int jumble = r.Config.GetInt("JumbleAmount");
         bool mirror = r.Config.GetBool("Mirror");
         int rotation = r.Config.GetInt("RotationAmount");
+        bool outlineOnTop = r.Config.GetBool("OutlineOnTop");
+        int w = r.Source.Width, h = r.Source.Height;
 
-        // Draw onto a transparent text layer, then composite it so outline/shadow order is explicit.
-        var layer = new Surface(r.Source.Width, r.Source.Height);
-        int width = Font5x7.Measure(text, scale);
-        double top = y - Font5x7.LineHeight(scale) / 2.0;
-        double left = x - width / 2.0;
+        // 1. The letters as a coverage mask; every other part is derived from it, so the layers line up exactly.
+        var body = new byte[w * h];
+        var lines = text.Replace("\r", string.Empty).Split('\n');
+        int lineHeight = Font5x7.LineHeight(scale);
+        double top = y - lines.Length * lineHeight / 2.0;
         var rnd = new Random(12345);
-        for (int i = 0; i < text.Length; i++)
+        int glyphIndex = 0;
+        for (int line = 0; line < lines.Length; line++)
         {
-            char ch = text[i];
-            if (ch == '\n') continue;
-            double cx = left + i * 6 * scale;
-            double cy = top + (jumble == 0 ? 0 : rnd.Next(-jumble, jumble + 1) * scale / 10.0);
-            if (jumble != 0) cy += Math.Sin(i * 1.7) * jumble;
-            double angle = rotation * Math.PI / 180 + (jumble == 0 ? 0 : Math.Sin(i) * jumble * Math.PI / 180.0);
-            Raster.DrawText(layer, ch.ToString(), cx, cy, scale, fill);
-            if (outline > 0) Raster.DrawText(layer, ch.ToString(), cx, cy, scale, outlineColor, outline, outlineColor);
-            if (shadowLength > 0)
+            string s = lines[line];
+            double left = x - Font5x7.Measure(s, scale) / 2.0;
+            for (int i = 0; i < s.Length; i++, glyphIndex++)
             {
-                double sx = Math.Cos(shadowAngle) * shadowLength * scale / 6;
-                double sy = -Math.Sin(shadowAngle) * shadowLength * scale / 6;
-                Raster.DrawText(layer, ch.ToString(), cx + sx, cy + sy, scale, shadowColor);
+                // Jumble bounces the letters up and down by a seeded amount (up to |jumble|% of the line height).
+                double dy = jumble == 0 ? 0 : (rnd.NextDouble() * 2 - 1) * Math.Abs(jumble) / 100.0 * lineHeight + Math.Sin(glyphIndex * 1.7) * jumble * scale / 10.0;
+                StampGlyph(body, w, h, s[i], left + i * 6 * scale, top + line * lineHeight + dy, scale);
             }
-            if (depth > 0)
-            {
-                var hi = r.Config.GetColor("D3DHilightColor").WithAlpha(200);
-                for (int d = depth; d > 0; d--) Raster.DrawText(layer, ch.ToString(), cx + d * scale / 2.0, cy + d * scale / 2.0, scale, d == depth ? outlineColor : hi);
-            }
-            if (angle != 0 || rotation != 0) { /* the per-glyph transform is approximated by the rotation below */ }
         }
+
+        // 2. Outline: the letters grown by a ring proportional to the font size. Normally the ring sits behind the
+        // fill (the letters keep their full shape); "outline on top" centres it on the edge, over the fill.
+        int outlinePx = (int)Math.Round(r.Config.GetInt("OutlineSize") * scale / 4.0);
+        byte[] silhouette = body;
+        byte[]? ring = null;
+        if (outlinePx > 0)
+        {
+            if (outlineOnTop)
+            {
+                // The ring straddles the edge, but reaches at most a quarter of a stroke inwards so the fill stays visible.
+                int half = Math.Clamp(outlinePx / 2, 1, Math.Max(1, scale / 4));
+                var grown = Dilate(body, w, h, outlinePx - half);
+                var shrunk = Erode(body, w, h, half);
+                ring = new byte[w * h];
+                for (int i = 0; i < ring.Length; i++) ring[i] = (byte)(grown[i] != 0 && shrunk[i] == 0 ? 1 : 0);
+                silhouette = grown;
+            }
+            else silhouette = Dilate(body, w, h, outlinePx);
+        }
+
+        var layer = new Surface(w, h);
+        // 3. Drop shadow, furthest back: the whole silhouette offset along the shadow direction.
+        if (shadowLength > 0 && shadowColor.A > 0)
+        {
+            int sx = (int)Math.Round(Math.Cos(shadowAngle) * shadowLength * scale / 6.0);
+            int sy = (int)Math.Round(-Math.Sin(shadowAngle) * shadowLength * scale / 6.0);
+            Paint(layer, silhouette, sx, sy, shadowColor);
+        }
+        // 4. 3D extrusion: copies of the silhouette stepped down and to the right one pixel at a time, shading from
+        // the highlight colour near the face to darker at the back; the rearmost step takes the outline colour.
+        int extrude = (int)Math.Round(depth * scale / 6.0);
+        if (extrude > 0 && d3dStrength > 0)
+        {
+            using var solid = new Surface(w, h);
+            for (int k = extrude; k >= 1; k--)
+            {
+                double t = (double)k / extrude;
+                var c = k == extrude && extrude > 1 ? outlineColor
+                    : new ColorBgra((byte)(hilight.B * (1 - 0.45 * t)), (byte)(hilight.G * (1 - 0.45 * t)), (byte)(hilight.R * (1 - 0.45 * t)), 255);
+                Paint(solid, silhouette, k, k, c, replace: true);
+            }
+            byte a = (byte)Math.Round(255 * d3dStrength);
+            for (int i = 0; i < solid.PixelCount; i++)
+                if (solid.Pixels[i].A != 0)
+                    layer.Pixels[i] = Compat.BlendOp(Compat.BlendMode.Normal, layer.Pixels[i], solid.Pixels[i].WithAlpha(a));
+        }
+        // 5. Outline behind the fill, 6. the fill, 7. or the outline ring on top of the fill.
+        if (outlinePx > 0 && !outlineOnTop) Paint(layer, silhouette, 0, 0, outlineColor);
+        Paint(layer, body, 0, 0, fill);
+        if (ring is not null) Paint(layer, ring, 0, 0, outlineColor);
+
         if (mirror) { var flipped = FlipX(layer); layer.Dispose(); layer = flipped; }
         if (rotation != 0) { var rotated = Rotate(layer, rotation); layer.Dispose(); layer = rotated; }
         for (int yy = roi.Y; yy < roi.Bottom; yy++)
@@ -202,6 +246,74 @@ public sealed class TextFactoryEffect : BoltEffect
                 r.Destination[xx, yy] = Compat.BlendOp(Compat.BlendMode.Normal, r.Destination[xx, yy], layer[xx, yy]);
         layer.Dispose();
         r.Progress?.Report(1);
+    }
+
+    /// <summary>Sets the mask pixels covered by one 5×7(+descender) glyph drawn at <paramref name="scale"/>.</summary>
+    private static void StampGlyph(byte[] mask, int w, int h, char c, double gx, double gy, int scale)
+    {
+        for (int row = 0; row < Font5x7.Rows; row++)
+            for (int col = 0; col < 5; col++)
+            {
+                if (!Font5x7.IsSet(c, row, col)) continue;
+                int x0 = (int)Math.Round(gx + col * scale), y0 = (int)Math.Round(gy + row * scale);
+                for (int yy = Math.Max(0, y0); yy < Math.Min(h, y0 + scale); yy++)
+                    for (int xx = Math.Max(0, x0); xx < Math.Min(w, x0 + scale); xx++)
+                        mask[yy * w + xx] = 1;
+            }
+    }
+
+    /// <summary>Square dilation of a 0/1 mask by <paramref name="radius"/>, in linear time (separable running counts).</summary>
+    private static byte[] Dilate(byte[] mask, int w, int h, int radius)
+    {
+        if (radius <= 0) return (byte[])mask.Clone();
+        var tmp = new byte[w * h];
+        var res = new byte[w * h];
+        Parallel.For(0, h, y =>
+        {
+            int count = 0, row = y * w;
+            for (int x = 0; x < Math.Min(radius, w); x++) count += mask[row + x];
+            for (int x = 0; x < w; x++)
+            {
+                if (x + radius < w) count += mask[row + x + radius];
+                if (x - radius - 1 >= 0) count -= mask[row + x - radius - 1];
+                tmp[row + x] = (byte)(count > 0 ? 1 : 0);
+            }
+        });
+        Parallel.For(0, w, x =>
+        {
+            int count = 0;
+            for (int y = 0; y < Math.Min(radius, h); y++) count += tmp[y * w + x];
+            for (int y = 0; y < h; y++)
+            {
+                if (y + radius < h) count += tmp[(y + radius) * w + x];
+                if (y - radius - 1 >= 0) count -= tmp[(y - radius - 1) * w + x];
+                res[y * w + x] = (byte)(count > 0 ? 1 : 0);
+            }
+        });
+        return res;
+    }
+
+    /// <summary>Square erosion: the complement of the dilated complement.</summary>
+    private static byte[] Erode(byte[] mask, int w, int h, int radius)
+    {
+        var inv = new byte[mask.Length];
+        for (int i = 0; i < inv.Length; i++) inv[i] = (byte)(1 - mask[i]);
+        var grown = Dilate(inv, w, h, radius);
+        for (int i = 0; i < grown.Length; i++) grown[i] = (byte)(1 - grown[i]);
+        return grown;
+    }
+
+    /// <summary>Composites <paramref name="color"/> wherever the mask, shifted by (dx, dy), is set.</summary>
+    private static void Paint(Surface dst, byte[] mask, int dx, int dy, ColorBgra color, bool replace = false)
+    {
+        int w = dst.Width, h = dst.Height;
+        for (int y = Math.Max(0, dy); y < Math.Min(h, h + dy); y++)
+            for (int x = Math.Max(0, dx); x < Math.Min(w, w + dx); x++)
+            {
+                if (mask[(y - dy) * w + (x - dx)] == 0) continue;
+                int i = y * w + x;
+                dst.Pixels[i] = replace ? color : Compat.BlendOp(Compat.BlendMode.Normal, dst.Pixels[i], color);
+            }
     }
 
     private static Surface FlipX(Surface s)

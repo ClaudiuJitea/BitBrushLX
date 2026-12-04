@@ -192,6 +192,7 @@ public sealed partial class MainWindow
         var layer = vm.Document.ActiveLayer;
         var selection = vm.Document.Selection.IsEmpty ? null : vm.Document.Selection;
         context ??= await CreateEffectContextAsync(effect, vm.Document, selection?.Clone());
+        selection = EffectRenderer.ClipFor(effect, selection);
         var progressDialog = new ProgressDialog(effect.Name, $"Rendering {effect.Name}…");
         progressDialog.Show(this);
         try

@@ -270,6 +270,15 @@ public interface IClipboardAwareEffect
 {
 }
 
+/// <summary>
+/// Marks an effect that draws relative to the selection edge, such as an outline on or outside it. The host
+/// still passes the selection in <see cref="EffectContext.Selection"/>, but renders the whole layer and does
+/// not clip the result to the selection, so pixels outside it can change.
+/// </summary>
+public interface IDrawsOutsideSelection
+{
+}
+
 public sealed class EffectConfig
 {
     private readonly Dictionary<string, object> _values = new(StringComparer.OrdinalIgnoreCase);

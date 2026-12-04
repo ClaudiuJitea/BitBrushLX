@@ -41,9 +41,9 @@ These are the places where the Paint.NET host exposed something BitBrushLX's plu
 | Area | Original | Port |
 |---|---|---|
 | Mask layer dropdowns (`Switch Alpha to Gray`, `Apply Mask`) | choose any open document layer | current layer, or an image file chosen with the themed file picker |
-| Clipboard (`From Clipboard`, `Paste Alpha`) | reads the Paint.NET clipboard surface | an image file chosen with the themed file picker (the host does not expose clipboard surfaces to effects) |
-| Selection-only tools (`Outline/Feather/Bevel/Inner Shadow Selection`) | operate on the selection geometry | use the layer's alpha silhouette, which is the shape these effects see in BitBrushLX |
-| Text (`Text Fun Factory`, `Meme Maker`, `Calendar`, `Chart or Graph`) | DirectWrite/Impact/Arial via GDI+ | the pack's 5×7 face, scaled and optionally outlined/shadowed; no system font dependency |
+| Clipboard (`From Clipboard`, `Paste Alpha`) | reads the Paint.NET clipboard surface | read the clipboard image the host passes to clipboard-aware effects; an image file can be chosen instead, and **Use clipboard** switches back. Placement puts the image's centre on the chosen point of the layer or selection, (0, 0) being centred |
+| Selection-only tools (`Outline/Feather/Bevel/Inner Shadow Selection`) | operate on the selection geometry | operate on the document selection's mask (the layer's alpha silhouette when nothing is selected). Outline Selection draws on, outside or inside the edge, so the host does not clip it to the selection; joins apply at straight-sided corners and dashes follow the edge's length |
+| Text (`Text Fun Factory`, `Meme Maker`, `Calendar`, `Chart or Graph`, `Dimensions`) | DirectWrite/Impact/Arial via GDI+ | the pack's 5×7 face with upper- and lower-case letters (g, j, p, q, y descend), scaled and optionally outlined/shadowed; no system font dependency |
 | Oil/pencil/median/blur/sharpen/edge helpers | Paint.NET's built-in effects | transcriptions in `Support/Classic.cs` and the shared classic-maths file; mathematically close, not bit-identical |
 | `Level Horizon` / `Dimensions` preview guides | interactive step-through drawing | the final guide/line is drawn directly; no modal preview wizard |
 | `Chart or Graph`, `Calendar` data | custom WinForms dialogs | ordinary text properties with a compact documented syntax |
@@ -65,6 +65,9 @@ which first shipped this API; it was developed as the `plugin-host-api-wip` buil
 from that build (commit `9c8f8b1`): 1 plugin, 47 effects, 0 load errors (48 with the Shapes effect added later, verified with the smoke test), all effects render deterministically
 at default and limit settings. The plain 0.1.2 app does not contain the extended property types, so it will
 report the pack as an incompatible plugin; BitBrushLX 0.2.0 or newer is required, as the repository README states.
+Since 0.2.1 the pack also uses `IDrawsOutsideSelection` (Outline Selection draws outside the selection) and the
+clipboard image the host passes to clipboard-aware effects, and it is compiled against the 0.2.1 contract, so this
+build of the pack needs BitBrushLX **0.2.1** or newer.
 
 ## Name overlap with the standalone plugins
 

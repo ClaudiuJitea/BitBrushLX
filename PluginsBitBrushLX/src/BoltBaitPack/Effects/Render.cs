@@ -207,6 +207,7 @@ public sealed class PolygonStarsEffect : BoltEffect
         double outer = r.Config.GetDouble("OuterRadius");
         double angle = r.Config.GetDouble("Angle");
         var color = r.Config.GetColor("Color").WithAlpha(255);
+        bool antiAlias = r.Config.GetBool("AntiAlias");
         double cx = (roi.X + roi.Right) / 2.0, cy = (roi.Y + roi.Bottom) / 2.0;
         double radius = Math.Min(roi.Width, roi.Height) / 2.0 * outer;
         var pts = new List<(double X, double Y)>();
@@ -221,10 +222,10 @@ public sealed class PolygonStarsEffect : BoltEffect
             for (int i = 0; i < points; i++)
             {
                 double rad = (angle + 360.0 * i / points) * Math.PI / 180.0;
-                Raster.DrawLine(r.Destination, cx, cy, cx + Math.Cos(rad) * radius, cy + Math.Sin(rad) * radius, color, r.Config.GetInt("LineWidth"));
+                Raster.DrawLine(r.Destination, cx, cy, cx + Math.Cos(rad) * radius, cy + Math.Sin(rad) * radius, color, r.Config.GetInt("LineWidth"), antiAlias);
             }
         }
-        else Raster.StrokePolygon(r.Destination, pts, color, r.Config.GetInt("LineWidth"));
+        else Raster.StrokePolygon(r.Destination, pts, color, r.Config.GetInt("LineWidth"), antiAlias);
         r.Progress?.Report(1);
     }
 }
@@ -269,9 +270,46 @@ public sealed class DimensionsEffect : BoltEffect
             Raster.DrawLine(r.Destination, x2 - nx2 * arrow * 2, y2 - ny2 * arrow * 2, x2 + nx2 * arrow * 2, y2 + ny2 * arrow * 2, color, 1);
         }
         string label = r.Config.GetString("Label");
-        if (label.Length == 0) label = $"{Math.Round(len)} PX";
-        Raster.DrawText(r.Destination, label, (x1 + x2) / 2.0, (y1 + y2) / 2.0 - 10, Math.Max(1, arrow / 2), color, 1, ColorBgra.Black, centered: true);
+        if (label.Length == 0) label = $"{Math.Round(len)} px";
+        DrawLabel(r.Destination, label, x1, y1, x2, y2, Math.Max(2, (arrow + 1) / 2), color, r.Config.GetBool("RotateText"));
         r.Progress?.Report(1);
+    }
+
+    /// <summary>
+    /// Draws the label centred just above the middle of the dimension line, with a one-dot halo in a colour that
+    /// contrasts with the label so it stays readable over the line and the picture. With <paramref name="rotate"/>
+    /// the label runs along the line, turned so it never reads upside down.
+    /// </summary>
+    private static void DrawLabel(Surface dst, string label, int x1, int y1, int x2, int y2, int scale, ColorBgra color, bool rotate)
+    {
+        int luma = (color.R * 299 + color.G * 587 + color.B * 114) / 1000;
+        var halo = luma < 128 ? ColorBgra.White : ColorBgra.Black;
+        int pad = scale;
+        int tw = Font5x7.Measure(label, scale) + 2 * pad, th = Font5x7.LineHeight(scale) + 2 * pad;
+        using var text = new Surface(tw, th);
+        Raster.DrawText(text, label, pad, pad, scale, color, 1, halo);
+
+        double angle = rotate ? Math.Atan2(y2 - y1, x2 - x1) : 0;
+        if (angle > Math.PI / 2) angle -= Math.PI;
+        else if (angle < -Math.PI / 2) angle += Math.PI;
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+        // The label's centre sits half its height (plus a gap) off the line, on the "up" side of the text.
+        double off = th / 2.0 + scale;
+        double cx = (x1 + x2) / 2.0 + sin * off, cy = (y1 + y2) / 2.0 - cos * off;
+        double hw = tw / 2.0, hh = th / 2.0;
+        double ex = Math.Abs(cos) * hw + Math.Abs(sin) * hh, ey = Math.Abs(sin) * hw + Math.Abs(cos) * hh;
+        int minX = Math.Max(0, (int)Math.Floor(cx - ex)), maxX = Math.Min(dst.Width - 1, (int)Math.Ceiling(cx + ex));
+        int minY = Math.Max(0, (int)Math.Floor(cy - ey)), maxY = Math.Min(dst.Height - 1, (int)Math.Ceiling(cy + ey));
+        for (int y = minY; y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
+            {
+                double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+                double u = dx * cos + dy * sin + hw - 0.5, v = -dx * sin + dy * cos + hh - 0.5;
+                if (u < -0.5 || v < -0.5 || u > tw - 0.5 || v > th - 0.5) continue;
+                var c = angle == 0 ? text[Math.Clamp((int)Math.Round(u), 0, tw - 1), Math.Clamp((int)Math.Round(v), 0, th - 1)]
+                                   : Compat.GetBilinearSample(text, (float)u, (float)v);
+                if (c.A != 0) dst[x, y] = Compat.BlendOp(Compat.BlendMode.Normal, dst[x, y], c);
+            }
     }
 }
 
@@ -485,7 +523,7 @@ public sealed class BurninateEffect : BoltEffect
             {
                 var c = r.Source[x, y];
                 double gray = (c.R + c.G + c.B) / 765.0;
-                double n = noise.Fractal(x * scale / 500.0, y * scale / 500.0, octaves, 0.5 + rough * 0.4);
+                double n = noise.Fractal(x / (double)scale, y / (double)scale, octaves, 0.5 + rough * 0.4);
                 double v = Math.Clamp(gray * 0.4 + n * 0.9, 0, 1);
                 if (style >= 2)
                 {
@@ -535,7 +573,8 @@ public sealed class CalendarEffect : BoltEffect
         int month = Math.Clamp(r.Config.GetInt("Month"), 1, 12);
         int year = Math.Clamp(r.Config.GetInt("Year"), 1900, 2100);
         int fontSize = r.Config.GetInt("FontSize");
-        int scale = Math.Max(1, fontSize / 10);
+        // A 5×7 dot glyph at scale s is 7·s pixels tall, about the cap height of an 8·s pixel font.
+        int scale = Math.Max(1, (int)Math.Round(fontSize / 8.0));
         int lineWidth = r.Config.GetInt("LineWidth");
         bool monday = r.Config.GetBool("MondayFirst");
         bool red = r.Config.GetBool("RedWeekends");
@@ -543,24 +582,30 @@ public sealed class CalendarEffect : BoltEffect
         bool shortLabels = r.Config.GetBool("ShortLabels");
         bool surrounding = r.Config.GetBool("Surrounding");
         bool alignLeft = r.Config.GetBool("AlignLeft");
-        int specialSize = Math.Max(1, r.Config.GetInt("SpecialFontSize") / 10);
+        int specialSize = Math.Max(1, (int)Math.Round(r.Config.GetInt("SpecialFontSize") / 8.0));
         var black = ColorBgra.Black; var redColor = new ColorBgra(0, 0, 200, 255);
+        // Eight rows: the title, the weekday names, then six weeks.
         int cellW = roi.Width / 7, cellH = Math.Max(Font5x7.LineHeight(scale) + 4, roi.Height / 8);
-        int top = roi.Y + cellH;
         string title = new DateTime(year, month, 1).ToString("MMMM yyyy").ToUpperInvariant();
-        Raster.DrawText(r.Destination, title, roi.X + roi.Width / 2.0, roi.Y + 4, scale + 1, black, centered: true);
+        Raster.DrawText(r.Destination, title, roi.X + roi.Width / 2.0, roi.Y + Math.Max(2, (cellH - Font5x7.LineHeight(scale + 1)) / 2), scale + 1, black, centered: true);
         string[] days = shortLabels
             ? (monday ? new[] { "M", "T", "W", "T", "F", "S", "S" } : new[] { "S", "M", "T", "W", "T", "F", "S" })
             : (monday ? new[] { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" } : new[] { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" });
         for (int i = 0; i < 7; i++)
         {
             int cx = alignLeft ? roi.X + i * cellW + 2 : roi.X + i * cellW + cellW / 2;
-            Raster.DrawText(r.Destination, days[i], cx, roi.Y + cellH, scale, i == 0 || i == 6 ? redColor : black, centered: !alignLeft);
+            bool weekendColumn = monday ? i >= 5 : i == 0 || i == 6;
+            Raster.DrawText(r.Destination, days[i], cx, roi.Y + cellH + (cellH - Font5x7.LineHeight(scale)) / 2, scale, red && weekendColumn ? redColor : black, centered: !alignLeft);
         }
         if (horiz)
             for (int i = 0; i <= 8; i++) Raster.FillRect(r.Destination, new RectI(roi.X, roi.Y + i * cellH, roi.Width, lineWidth), black);
         if (vert)
-            for (int i = 0; i <= 7; i++) Raster.FillRect(r.Destination, new RectI(roi.X + i * cellW, roi.Y, lineWidth, cellH * 8), black);
+            for (int i = 0; i <= 7; i++)
+            {
+                // The outer frame spans the title row too; the column dividers start below it.
+                int y0 = i == 0 || i == 7 ? roi.Y : roi.Y + cellH;
+                Raster.FillRect(r.Destination, new RectI(roi.X + i * cellW, y0, lineWidth, roi.Y + cellH * 8 - y0), black);
+            }
         var first = new DateTime(year, month, 1);
         int offset = monday ? ((int)first.DayOfWeek + 6) % 7 : (int)first.DayOfWeek;
         int daysInMonth = DateTime.DaysInMonth(year, month);
@@ -571,7 +616,7 @@ public sealed class CalendarEffect : BoltEffect
             for (int i = offset - 1; i >= 0; i--)
             {
                 int cx = alignLeft ? roi.X + i * cellW + 2 : roi.X + i * cellW + cellW / 2;
-                Raster.DrawText(r.Destination, prev.Day.ToString(), cx, roi.Y + cellH + 4, scale, new ColorBgra(150, 150, 150, 255), centered: !alignLeft);
+                Raster.DrawText(r.Destination, prev.Day.ToString(), cx, roi.Y + 2 * cellH + 4, scale, new ColorBgra(150, 150, 150, 255), centered: !alignLeft);
                 prev = prev.AddDays(-1);
             }
             var next = first.AddMonths(1);
@@ -580,7 +625,7 @@ public sealed class CalendarEffect : BoltEffect
             {
                 int col = i % 7, row = i / 7;
                 int cx = alignLeft ? roi.X + col * cellW + 2 : roi.X + col * cellW + cellW / 2;
-                Raster.DrawText(r.Destination, next.Day.ToString(), cx, roi.Y + (row + 1) * cellH + 4, scale, new ColorBgra(150, 150, 150, 255), centered: !alignLeft);
+                Raster.DrawText(r.Destination, next.Day.ToString(), cx, roi.Y + (row + 2) * cellH + 4, scale, new ColorBgra(150, 150, 150, 255), centered: !alignLeft);
                 next = next.AddDays(1);
             }
         }
@@ -589,8 +634,8 @@ public sealed class CalendarEffect : BoltEffect
             int idx = offset + day - 1;
             int col = idx % 7, row = idx / 7;
             int cx = alignLeft ? roi.X + col * cellW + 2 : roi.X + col * cellW + cellW / 2;
-            int cy = roi.Y + (row + 1) * cellH + 4;
-            bool weekend = col == 0 || col == 6;
+            int cy = roi.Y + (row + 2) * cellH + 4;
+            bool weekend = monday ? col >= 5 : col == 0 || col == 6;
             var c = red && weekend ? redColor : black;
             Raster.DrawText(r.Destination, day.ToString(), cx, cy, scale, c, centered: !alignLeft);
             var date = new DateTime(year, month, day);
@@ -606,7 +651,12 @@ public sealed class CalendarEffect : BoltEffect
         foreach (var part in text.Split(new[] { ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var bits = part.Split(',', 2);
-            if (bits.Length == 2 && DateTime.TryParse(bits[0].Trim(), out var d)) result[d.Date] = bits[1].Trim();
+            if (bits.Length != 2) continue;
+            string when = bits[0].Trim();
+            // The documented form is yyyy-MM-dd; other forms are read in the invariant culture, never the user's locale.
+            if (DateTime.TryParseExact(when, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+                || DateTime.TryParse(when, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d))
+                result[d.Date] = bits[1].Trim();
         }
         return result;
     }
@@ -645,10 +695,16 @@ public sealed class MemeMakerEffect : BoltEffect
         bool shadow = r.Config.GetBool("Shadow");
         int topScale = Math.Max(1, r.Config.GetInt("TopSize") / 12);
         int bottomScale = Math.Max(1, r.Config.GetInt("BottomSize") / 12);
+        // Keep the outline (one dot all round) and the shadow (two dots down and right) inside the picture; the
+        // bottom block is lifted by its full height, so multi-line bottom text stays on the canvas.
         if (!string.IsNullOrWhiteSpace(top))
-            Raster.DrawText(r.Destination, top, centered ? roi.X + roi.Width / 2.0 : roi.X + 4, roi.Y + 4, topScale, textColor, 1, outlineColor, centered, shadow, outlineColor);
+            Raster.DrawText(r.Destination, top, centered ? roi.X + roi.Width / 2.0 : roi.X + 4 + topScale, roi.Y + 4 + topScale, topScale, textColor, 1, outlineColor, centered, shadow, outlineColor);
         if (!string.IsNullOrWhiteSpace(bottom))
-            Raster.DrawText(r.Destination, bottom, centered ? roi.X + roi.Width / 2.0 : roi.X + 4, roi.Bottom - Font5x7.LineHeight(bottomScale) - 4, bottomScale, textColor, 1, outlineColor, centered, shadow, outlineColor);
+        {
+            int lines = bottom.Replace("\r", string.Empty).Split('\n').Length;
+            double below = (shadow ? 2 : 1) * bottomScale + 4;
+            Raster.DrawText(r.Destination, bottom, centered ? roi.X + roi.Width / 2.0 : roi.X + 4 + bottomScale, roi.Bottom - lines * Font5x7.LineHeight(bottomScale) - below, bottomScale, textColor, 1, outlineColor, centered, shadow, outlineColor);
+        }
         r.Progress?.Report(1);
     }
 }

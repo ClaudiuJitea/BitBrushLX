@@ -39,6 +39,7 @@ public sealed class AddNoiseEffect : EffectBase
     public override string Id => "add-noise";
     public override string Name => "Add Noise";
     public override string Category => "Noise";
+    public override string Description => "Adds random grain, with control over its intensity, colour saturation and how much of the picture it covers.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -73,6 +74,7 @@ public sealed class CloudsEffect : EffectBase
     public override string Id => "clouds";
     public override string Name => "Clouds";
     public override string Category => "Render";
+    public override string Description => "Renders soft cloud noise between two colours, and can blend it with the picture.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -109,6 +111,7 @@ public sealed class TurbulenceEffect : EffectBase
     public override string Id => "turbulence";
     public override string Name => "Turbulence";
     public override string Category => "Render";
+    public override string Description => "Renders swirling, marbled noise, blended with the picture.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -145,6 +148,7 @@ public sealed class JuliaFractalEffect : EffectBase
     public override string Id => "julia-fractal";
     public override string Name => "Julia Fractal";
     public override string Category => "Render";
+    public override string Description => "Renders a colourful Julia set fractal.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -200,6 +204,7 @@ public sealed class MandelbrotFractalEffect : EffectBase
     public override string Id => "mandelbrot-fractal";
     public override string Name => "Mandelbrot Fractal";
     public override string Category => "Render";
+    public override string Description => "Renders the Mandelbrot set fractal.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -256,6 +261,7 @@ public sealed class GlowEffect : EffectBase
     public override string Id => "glow";
     public override string Name => "Glow";
     public override string Category => "Photo";
+    public override string Description => "Adds a soft glow by blurring the picture and blending it back brighter.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -292,6 +298,7 @@ public sealed class DropShadowEffect : EffectBase
     public override string Id => "drop-shadow";
     public override string Name => "Drop Shadow";
     public override string Category => "Object";
+    public override string Description => "Draws a soft shadow behind the layer's opaque shape, offset by distance and angle.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -335,6 +342,7 @@ public sealed class VignetteEffect : EffectBase
     public override string Id => "vignette";
     public override string Name => "Vignette";
     public override string Category => "Photo";
+    public override string Description => "Darkens the picture towards the edges around a centre point.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -365,6 +373,7 @@ public sealed class OutlineEffect : EffectBase
     public override string Id => "outline";
     public override string Name => "Outline";
     public override string Category => "Stylize";
+    public override string Description => "Darkens the edges between areas of colour, like an inked outline.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -440,6 +449,7 @@ public sealed class EdgeDetectEffect : EffectBase
     public override string Id => "edge-detect";
     public override string Name => "Edge Detect";
     public override string Category => "Stylize";
+    public override string Description => "Finds edges and shows them as bright lines on dark, or overlays them on the picture.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -479,6 +489,7 @@ public sealed class EmbossEffect : EffectBase
     public override string Id => "emboss";
     public override string Name => "Emboss";
     public override string Category => "Stylize";
+    public override string Description => "Turns the picture into a grey relief, as if pressed into metal, lit from the chosen angle.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -486,8 +497,8 @@ public sealed class EmbossEffect : EffectBase
         int dx = (int)Math.Round(Math.Cos(angle)), dy = (int)Math.Round(Math.Sin(angle));
         MapPixels(r, (c, x, y) =>
         {
-            double a = EffectMath.Luminance(r.Source.GetPixel(x - dx, y - dy));
-            double b = EffectMath.Luminance(r.Source.GetPixel(x + dx, y + dy));
+            double a = EffectMath.Luminance(r.Source[Math.Clamp(x - dx, 0, r.Source.Width - 1), Math.Clamp(y - dy, 0, r.Source.Height - 1)]);
+            double b = EffectMath.Luminance(r.Source[Math.Clamp(x + dx, 0, r.Source.Width - 1), Math.Clamp(y + dy, 0, r.Source.Height - 1)]);
             byte v = ByteMath.Clamp(128 + (a - b) * 255);
             return new ColorBgra(v, v, v, c.A);
         });
@@ -500,6 +511,7 @@ public sealed class ReliefEffect : EffectBase
     public override string Id => "relief";
     public override string Name => "Relief";
     public override string Category => "Stylize";
+    public override string Description => "Turns the picture into a mid-grey relief whose raised edges keep a tint of the original colours.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -507,8 +519,8 @@ public sealed class ReliefEffect : EffectBase
         int dx = (int)Math.Round(Math.Cos(angle) * 2), dy = (int)Math.Round(Math.Sin(angle) * 2);
         MapPixels(r, (c, x, y) =>
         {
-            var a = r.Source.GetPixel(x - dx, y - dy);
-            var b = r.Source.GetPixel(x + dx, y + dy);
+            var a = r.Source[Math.Clamp(x - dx, 0, r.Source.Width - 1), Math.Clamp(y - dy, 0, r.Source.Height - 1)];
+            var b = r.Source[Math.Clamp(x + dx, 0, r.Source.Width - 1), Math.Clamp(y + dy, 0, r.Source.Height - 1)];
             return new ColorBgra(
                 ByteMath.Clamp(128 + (a.B - b.B)), ByteMath.Clamp(128 + (a.G - b.G)),
                 ByteMath.Clamp(128 + (a.R - b.R)), c.A);
@@ -527,6 +539,7 @@ public sealed class SharpenEffect : EffectBase
     public override string Id => "sharpen";
     public override string Name => "Sharpen";
     public override string Category => "Photo";
+    public override string Description => "Sharpens detail; Threshold leaves small differences such as noise untouched.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -564,6 +577,7 @@ public sealed class MorphologyEffect : EffectBase
     public override string Id => "morphology";
     public override string Name => "Morphology";
     public override string Category => "Stylize";
+    public override string Description => "Grows (dilate) or shrinks (erode) light areas by a rectangular neighbourhood.";
 
     public override void Render(EffectRenderRequest r)
     {

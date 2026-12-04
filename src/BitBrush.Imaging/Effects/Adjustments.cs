@@ -128,6 +128,7 @@ public sealed class SepiaEffect : EffectBase
     public override string Id => "sepia";
     public override string Name => "Sepia";
     public override string Category => "Adjustments";
+    public override string Description => "Tones the picture in warm brown like an old photograph; Intensity blends between the original and full sepia.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -153,6 +154,7 @@ public sealed class ExposureEffect : EffectBase
     public override string Id => "exposure";
     public override string Name => "Exposure";
     public override string Category => "Adjustments";
+    public override string Description => "Brightens or darkens the picture as if the camera exposure had been changed, in stops.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -174,6 +176,7 @@ public sealed class BrightnessContrastEffect : EffectBase
     public override string Id => "brightness-contrast";
     public override string Name => "Brightness / Contrast";
     public override string Category => "Adjustments";
+    public override string Description => "Raises or lowers overall brightness and stretches or flattens contrast.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -206,6 +209,7 @@ public sealed class HueSaturationEffect : EffectBase
     public override string Id => "hue-saturation";
     public override string Name => "Hue / Saturation";
     public override string Category => "Adjustments";
+    public override string Description => "Rotates all hues, and raises or lowers colour saturation and lightness.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -242,6 +246,7 @@ public sealed class PosterizeEffect : EffectBase
     public override string Id => "posterize";
     public override string Name => "Posterize";
     public override string Category => "Adjustments";
+    public override string Description => "Reduces each colour channel to a set number of levels for a flat, poster-like look; channels can be linked or set separately.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -361,6 +366,7 @@ public sealed class LevelsEffect : EffectBase
     public override string Id => "levels";
     public override string Name => "Levels";
     public override string Category => "Adjustments";
+    public override string Description => "Remaps the tonal range: sets the input black and white points, the midtone gamma and the output range.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -399,6 +405,7 @@ public sealed class CurvesEffect : EffectBase
     public override string Id => "curves";
     public override string Name => "Curves";
     public override string Category => "Adjustments";
+    public override string Description => "Reshapes the tone curve through five control points from shadows to highlights.";
     public override bool IsAdjustment => true;
 
     /// <summary>Input levels of the five control points, in property order.</summary>
@@ -428,7 +435,11 @@ public sealed class CurvesEffect : EffectBase
         int i = 0;
         while (i < xs.Length - 2 && x > xs[i + 1]) i++;
         double t = (x - xs[i]) / Math.Max(1e-9, xs[i + 1] - xs[i]);
-        double y0 = ys[Math.Max(0, i - 1)], y1 = ys[i], y2 = ys[Math.Min(ys.Length - 1, i + 1)], y3 = ys[Math.Min(ys.Length - 1, i + 2)];
+        double y1 = ys[i], y2 = ys[Math.Min(ys.Length - 1, i + 1)];
+        // Phantom end points are extrapolated linearly, so a straight row of control points gives an exact
+        // identity curve (duplicating the end point would flatten the first and last segments).
+        double y0 = i > 0 ? ys[i - 1] : 2 * y1 - y2;
+        double y3 = i + 2 < ys.Length ? ys[i + 2] : 2 * y2 - y1;
         double t2 = t * t, t3 = t2 * t;
         return 0.5 * ((2 * y1) + (-y0 + y2) * t + (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2 + (-y0 + 3 * y1 - 3 * y2 + y3) * t3);
     }
@@ -445,6 +456,7 @@ public sealed class TemperatureAndTintEffect : EffectBase
     public override string Id => "temperature-tint";
     public override string Name => "Temperature / Tint";
     public override string Category => "Adjustments";
+    public override string Description => "Warms or cools the picture (temperature) and shifts it towards green or magenta (tint).";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -472,6 +484,7 @@ public sealed class HighlightsAndShadowsEffect : EffectBase
     public override string Id => "highlights-shadows";
     public override string Name => "Highlights / Shadows";
     public override string Category => "Adjustments";
+    public override string Description => "Recovers detail in bright and dark areas separately, with optional clarity for local contrast.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)
@@ -504,6 +517,7 @@ public sealed class RedEyeRemoveEffect : EffectBase
     public override string Id => "red-eye";
     public override string Name => "Red Eye Removal";
     public override string Category => "Adjustments";
+    public override string Description => "Removes red-eye by desaturating strongly red pixels; use it on a selection around the eyes.";
     public override bool IsAdjustment => true;
 
     public override void Render(EffectRenderRequest r)

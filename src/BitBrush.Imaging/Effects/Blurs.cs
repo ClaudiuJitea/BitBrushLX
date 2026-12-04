@@ -104,6 +104,7 @@ public sealed class GaussianBlurEffect : EffectBase
     public override string Id => "gaussian-blur";
     public override string Name => "Gaussian Blur";
     public override string Category => "Blurs";
+    public override string Description => "Smooths the picture with a soft, natural-looking blur.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -134,6 +135,7 @@ public sealed class BokehBlurEffect : EffectBase
     public override string Id => "bokeh-blur";
     public override string Name => "Bokeh Blur";
     public override string Category => "Blurs";
+    public override string Description => "Blurs like an out-of-focus camera lens, turning highlights into soft discs.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -159,6 +161,7 @@ public sealed class MotionBlurEffect : EffectBase
     public override string Id => "motion-blur";
     public override string Name => "Motion Blur";
     public override string Category => "Blurs";
+    public override string Description => "Smears the picture along a direction, like a moving subject or camera.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -179,6 +182,7 @@ public sealed class RadialBlurEffect : EffectBase
     public override string Id => "radial-blur";
     public override string Name => "Radial Blur";
     public override string Category => "Blurs";
+    public override string Description => "Spins the picture around a centre point, like a rotating object.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -201,6 +205,7 @@ public sealed class ZoomBlurEffect : EffectBase
     public override string Id => "zoom-blur";
     public override string Name => "Zoom Blur";
     public override string Category => "Blurs";
+    public override string Description => "Streaks the picture outwards from a centre point, like zooming the lens during exposure.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -217,6 +222,7 @@ public sealed class UnfocusEffect : EffectBase
     public override string Id => "unfocus";
     public override string Name => "Unfocus";
     public override string Category => "Blurs";
+    public override string Description => "Blurs evenly within a circle, like a defocused lens without highlight discs.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -236,6 +242,7 @@ public sealed class SquareBlurEffect : EffectBase
     public override string Id => "square-blur";
     public override string Name => "Square Blur";
     public override string Category => "Blurs";
+    public override string Description => "Averages each pixel with a square neighbourhood; a fast box blur.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -258,6 +265,7 @@ public sealed class FragmentBlurEffect : EffectBase
     public override string Id => "fragment-blur";
     public override string Name => "Fragment Blur";
     public override string Category => "Blurs";
+    public override string Description => "Blends several offset copies of the picture arranged in a circle, giving a shaky, multiplied look.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -272,7 +280,8 @@ public sealed class FragmentBlurEffect : EffectBase
                 for (int i = 0; i < n; i++)
                 {
                     double ang = rot + i * 2 * Math.PI / n;
-                    var c = r.Source.GetPixel((int)Math.Round(x + Math.Cos(ang) * dist), (int)Math.Round(y + Math.Sin(ang) * dist));
+                    // Offsets past the edge repeat the edge pixel, so an opaque picture keeps opaque borders.
+                    var c = r.Source[Math.Clamp((int)Math.Round(x + Math.Cos(ang) * dist), 0, r.Source.Width - 1), Math.Clamp((int)Math.Round(y + Math.Sin(ang) * dist), 0, r.Source.Height - 1)];
                     double aa = c.A / 255.0; b += c.B * aa; g += c.G * aa; rr += c.R * aa; a += aa;
                 }
                 r.Destination[x, y] = EffectMath.ColorFromPremul(b / n, g / n, rr / n, a / n);
@@ -294,6 +303,7 @@ public sealed class MedianBlurEffect : EffectBase
     public override string Id => "median-blur";
     public override string Name => "Median Blur";
     public override string Category => "Blurs";
+    public override string Description => "Replaces each pixel with a percentile of its neighbourhood: removes speckles and rounds corners while keeping edges.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -316,6 +326,7 @@ public sealed class MedianEffect : EffectBase
     public override string Id => "median";
     public override string Name => "Median";
     public override string Category => "Blurs";
+    public override string Description => "Replaces each pixel with a percentile of its neighbourhood; good for removing dust and noise.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -336,6 +347,7 @@ public sealed class SketchBlurEffect : EffectBase
     public override string Id => "sketch-blur";
     public override string Name => "Sketch Blur";
     public override string Category => "Blurs";
+    public override string Description => "Smooths the picture into soft, painterly shapes: a median filter followed by a light blur.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -358,6 +370,7 @@ public sealed class SurfaceBlurEffect : EffectBase
     public override string Id => "surface-blur";
     public override string Name => "Surface Blur";
     public override string Category => "Blurs";
+    public override string Description => "Smooths flat areas while keeping edges sharp; differences above the threshold are treated as edges.";
 
     public override void Render(EffectRenderRequest r)
     {
@@ -377,6 +390,7 @@ public sealed class ReduceNoiseEffect : EffectBase
     public override string Id => "reduce-noise";
     public override string Name => "Reduce Noise";
     public override string Category => "Noise";
+    public override string Description => "Reduces grain and colour noise while keeping detail, by the chosen strength.";
 
     public override void Render(EffectRenderRequest r)
     {

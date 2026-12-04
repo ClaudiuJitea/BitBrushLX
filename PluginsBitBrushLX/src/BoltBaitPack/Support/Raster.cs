@@ -68,7 +68,7 @@ internal static class Raster
         }
     }
 
-    public static void DrawLine(Surface dst, double x0, double y0, double x1, double y1, ColorBgra color, double thickness = 1)
+    public static void DrawLine(Surface dst, double x0, double y0, double x1, double y1, ColorBgra color, double thickness = 1, bool antiAlias = true)
     {
         double dx = x1 - x0, dy = y1 - y0;
         double len2 = dx * dx + dy * dy;
@@ -84,6 +84,7 @@ internal static class Raster
                 double qx = px - dx * t, qy = py - dy * t;
                 double dist = Math.Sqrt(qx * qx + qy * qy);
                 double cov = Math.Clamp(r + 0.5 - dist, 0, 1);
+                if (!antiAlias) cov = cov >= 0.5 ? 1 : 0; // aliased: a pixel is in or out of the stroke
                 if (cov > 0) Blend(dst, x, y, color, cov);
             }
         }
@@ -120,12 +121,12 @@ internal static class Raster
         }
     }
 
-    public static void StrokePolygon(Surface dst, IReadOnlyList<(double X, double Y)> points, ColorBgra color, double thickness)
+    public static void StrokePolygon(Surface dst, IReadOnlyList<(double X, double Y)> points, ColorBgra color, double thickness, bool antiAlias = true)
     {
         for (int i = 0; i < points.Count; i++)
         {
             var a = points[i]; var b = points[(i + 1) % points.Count];
-            DrawLine(dst, a.X, a.Y, b.X, b.Y, color, thickness);
+            DrawLine(dst, a.X, a.Y, b.X, b.Y, color, thickness, antiAlias);
         }
     }
 
@@ -161,7 +162,7 @@ internal static class Raster
         {
             char c = text[i];
             double gx = x + i * 6 * scale;
-            for (int row = 0; row < 7; row++)
+            for (int row = 0; row < Font5x7.Rows; row++)
             {
                 for (int col = 0; col < 5; col++)
                 {

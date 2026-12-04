@@ -17,6 +17,13 @@ public abstract class BoltEffect : EffectBase
 
     protected static EffectFileSpec ImageSpec => new("Images", new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.webp", "*.tif", "*.tiff" });
 
+    /// <summary>An image file that defaults to the clipboard image while no file is chosen.</summary>
+    protected static EffectFileSpec ClipboardImageSpec => ImageSpec with { AllowClipboard = true };
+
+    /// <summary>The chosen image file, or a copy of the clipboard image when no file is chosen; null when neither exists.</summary>
+    protected static Surface? LoadImageOrClipboard(EffectRenderRequest r, string path)
+        => string.IsNullOrWhiteSpace(path) ? r.Context.Clipboard?.Clone() : LoadImage(path);
+
     protected static Surface? LoadImage(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
@@ -168,28 +175,29 @@ public sealed class ApplyMaskEffect : BoltEffect
     }
 }
 
-public sealed class PasteAlphaEffect : BoltEffect
+public sealed class PasteAlphaEffect : BoltEffect, IClipboardAwareEffect
 {
     public PasteAlphaEffect()
     {
-        Add(EffectProperty.Enum("Source", "Alpha source", 0, "Luminance", "Clipboard alpha"));
+        Add(EffectProperty.Enum("Source", "Alpha source", 0, "Luminance", "Alpha"));
         Add(EffectProperty.Enum("Method", "Alpha becomes", 0, "Replace", "Minimum", "Multiply"));
         Add(EffectProperty.Point("Placement", "Placement", 0, 0));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.01, 10.0, 0.01));
         Add(EffectProperty.Bool("NearestNeighbor", "Nearest neighbour", false));
         Add(EffectProperty.Bool("Invert", "Invert", false));
-        Add(EffectProperty.File("AlphaFile", "Alpha image", ImageSpec));
+        Add(EffectProperty.File("AlphaFile", "Alpha image", ClipboardImageSpec));
     }
 
     public override string Id => "pluginsbitbrushlx.boltbait.pastealpha";
     public override string Name => "Paste Alpha";
     public override string Category => "Object";
-    public override string Description => "Uses another image's brightness or alpha as this layer's transparency.";
+    public override string Description => "Uses the clipboard image's (or an image file's) brightness or alpha as this layer's transparency.";
 
     public override void Render(EffectRenderRequest r)
     {
         var roi = Roi(r);
-        using var image = LoadImage(r.Config.GetString("AlphaFile")) ?? r.Source.Clone();
+        using var image = LoadImageOrClipboard(r, r.Config.GetString("AlphaFile"));
+        if (image is null) { Copy(r); r.Progress?.Report(1); return; } // nothing to paste: leave the layer as it is
         int sourceMode = r.Config.GetInt("Source");
         int method = r.Config.GetInt("Method");
         var placement = r.Config.GetPoint("Placement");
@@ -197,12 +205,12 @@ public sealed class PasteAlphaEffect : BoltEffect
         double zoom = Math.Max(0.01, r.Config.GetDouble("Zoom"));
         bool nearest = r.Config.GetBool("NearestNeighbor");
         bool invert = r.Config.GetBool("Invert");
-        double cx = (placement.X + 1) * 0.5 * image.Width;
-        double cy = (placement.Y + 1) * 0.5 * image.Height;
+        // Placement picks the point of the layer (or selection) where the image's centre goes; (0, 0) centres it.
+        double ax = roi.X + (placement.X + 1) * 0.5 * roi.Width, ay = roi.Y + (placement.Y + 1) * 0.5 * roi.Height;
         for (int y = roi.Y; y < roi.Bottom; y++)
             for (int x = roi.X; x < roi.Right; x++)
             {
-                double u = (x + cx) / zoom, v = (y + cy) / zoom;
+                double u = (x + 0.5 - ax) / zoom + image.Width / 2.0 - 0.5, v = (y + 0.5 - ay) / zoom + image.Height / 2.0 - 0.5;
                 if (nearest) { u = Math.Round(u); v = Math.Round(v); }
                 var c = Compat.GetBilinearSample(image, (float)u, (float)v);
                 int m = sourceMode == 0 ? (c.R * 299 + c.G * 587 + c.B * 114) / 1000 : c.A;
@@ -245,11 +253,11 @@ public sealed class FillFromFileEffect : BoltEffect
     }
 }
 
-public sealed class FillFromClipboardEffect : BoltEffect
+public sealed class FillFromClipboardEffect : BoltEffect, IClipboardAwareEffect
 {
     public FillFromClipboardEffect()
     {
-        Add(EffectProperty.File("ClipboardImage", "Clipboard image", ImageSpec));
+        Add(EffectProperty.File("ClipboardImage", "Image", ClipboardImageSpec));
         Add(EffectProperty.Point("Placement", "Placement", 0, 0));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.06, 16.0, 0.01));
         Add(EffectProperty.Bool("NearestNeighbor", "Nearest neighbour", false));
@@ -259,12 +267,12 @@ public sealed class FillFromClipboardEffect : BoltEffect
     public override string Id => "pluginsbitbrushlx.boltbait.fill.clipboard";
     public override string Name => "From Clipboard";
     public override string Category => "Object";
-    public override string Description => "Fills with a clipboard image. The host exposes clipboard pixels through the image file picker; choose the copied file.";
+    public override string Description => "Fills the layer or selection with the clipboard image (or a chosen file) at a chosen placement, scale and tiling.";
 
     public override void Render(EffectRenderRequest r)
     {
         var roi = Roi(r);
-        using var image = LoadImage(r.Config.GetString("ClipboardImage"));
+        using var image = LoadImageOrClipboard(r, r.Config.GetString("ClipboardImage"));
         if (image is null) { Copy(r); r.Progress?.Report(1); return; }
         FillRenderer.Render(r, image, roi);
     }
@@ -279,12 +287,12 @@ internal static class FillRenderer
         double zoom = Math.Max(0.001, r.Config.GetDouble("Zoom"));
         bool nearest = r.Config.GetBool("NearestNeighbor");
         int tiling = r.Config.GetInt("Tiling");
-        double cx = (placement.X + 1) * 0.5 * image.Width;
-        double cy = (placement.Y + 1) * 0.5 * image.Height;
+        // Placement picks the point of the layer (or selection) where the image's centre goes; (0, 0) centres it.
+        double ax = roi.X + (placement.X + 1) * 0.5 * roi.Width, ay = roi.Y + (placement.Y + 1) * 0.5 * roi.Height;
         for (int y = roi.Y; y < roi.Bottom; y++)
             for (int x = roi.X; x < roi.Right; x++)
             {
-                double u = (x + cx) / zoom, v = (y + cy) / zoom;
+                double u = (x + 0.5 - ax) / zoom + image.Width / 2.0 - 0.5, v = (y + 0.5 - ay) / zoom + image.Height / 2.0 - 0.5;
                 if (tiling >= 1)
                 {
                     u = Wrap(u, image.Width, tiling is 2 or 4);

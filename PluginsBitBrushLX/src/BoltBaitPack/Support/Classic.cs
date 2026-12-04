@@ -143,12 +143,39 @@ internal static class Classic
             _ => { });
     }
 
+    /// <summary>Separable box blur of a grey surface (the value lives in every colour channel), clamped at the edges.</summary>
+    private static void BoxBlurGray(Surface gray, int radius)
+    {
+        int w = gray.Width, h = gray.Height;
+        var line = new int[w * h];
+        Parallel.For(0, h, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int sum = 0;
+                for (int d = -radius; d <= radius; d++) sum += gray[Math.Clamp(x + d, 0, w - 1), y].R;
+                line[y * w + x] = sum;
+            }
+        });
+        int n = (2 * radius + 1) * (2 * radius + 1);
+        Parallel.For(0, h, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int sum = 0;
+                for (int d = -radius; d <= radius; d++) sum += line[Math.Clamp(y + d, 0, h - 1) * w + x];
+                byte v = (byte)Math.Clamp((sum + n / 2) / n, 0, 255);
+                gray[x, y] = new ColorBgra(v, v, v, 255);
+            }
+        });
+    }
+
     public static void PencilSketch(Surface src, Surface dst, RectI rect, int size, int contrast, CancellationToken ct = default)
     {
         rect = rect.Intersect(src.Bounds);
         if (rect.IsEmpty) return;
         int w = src.Width, h = src.Height;
-        size = Math.Clamp(size, 1, 10);
+        size = Math.Clamp(size, 1, 20);
         using var gray = new Surface(w, h);
         Parallel.For(0, h, y =>
         {
@@ -159,6 +186,13 @@ internal static class Classic
                 gray[x, y] = new ColorBgra(v, v, v, 255);
             }
         });
+        // The pencil tip size widens the strokes: the grey image is box-blurred by (size - 1) first, which
+        // spreads every edge over n = 2·(size - 1) + 1 pixels and divides its slope by n. The slope is scaled back
+        // up by √n, so a wider tip draws a broader, still dark line without turning faint tonal steps (noise,
+        // posterised bands) into contour lines. Size 1 is the plain 3×3 Sobel sketch.
+        int tip = size - 1;
+        double gain = Math.Sqrt(2 * tip + 1);
+        if (tip > 0) BoxBlurGray(gray, tip);
         double k = Math.Clamp(contrast, 0, 100) / 100.0;
         Parallel.For(rect.Y, rect.Bottom, new ParallelOptions { CancellationToken = ct }, y =>
         {
@@ -175,7 +209,7 @@ internal static class Classic
                         gx += dx * v; gy += dy * v;
                     }
                 }
-                int edge = Math.Min(255, (int)(Math.Sqrt(gx * gx + gy * gy) * (1.0 + k * 2.0)));
+                int edge = Math.Min(255, (int)(Math.Sqrt(gx * gx + gy * gy) * gain * (1.0 + k * 2.0)));
                 int tone = 255 - edge;
                 // The original sketch has a light paper tone; keep it mostly white.
                 tone = Math.Clamp((int)(tone * 0.92 + 10), 0, 255);

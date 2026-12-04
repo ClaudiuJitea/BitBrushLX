@@ -366,11 +366,13 @@ public sealed class PhotoAdjustmentsEffect : BoltEffect
                 double num25 = (num4 - num24) * 50.0 / 100.0;
                 double num26 = num24 + num25;
                 double num34 = (m.R + m.G + m.B) / 3.0;
-                double num36 = shadow > 0 ? 1.0 : 0.0;
+                // Shadow recovery lifts only dark pixels in dark surroundings: the lift grows as the pixel gets
+                // darker (num38/num39) and is weighted by how dark the blurred neighbourhood is (0..1). With
+                // recovery at 0 the gain is exactly 1, so the remaining adjustments see the untouched picture.
                 double num38 = Math.Max(0, 50.0 / (num26 + 10.0) - 0.3 * (1.0 + (100.0 - 0.0) * 2.0 / 100.0));
                 double num39 = Math.Min((75.0 / 10.0 + 1.0) / 3.0, num38);
-                double num40 = 1.0 + num39 * num34 * (shadow / 100.0);
-                double num41 = num36 * num40 + 2.0 * (1.0 - num36);
+                double darkness = 1.0 - num34 / 255.0;
+                double num41 = 1.0 + num39 * darkness * (shadow / 100.0);
                 double r1 = num5 + num24 * (num41 - 1.0);
                 double r2 = num5 * num41 - r1;
                 double rr = r1 + r2;

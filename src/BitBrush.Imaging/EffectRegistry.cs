@@ -123,6 +123,13 @@ public static class EffectRenderer
         return destination;
     }
 
+    /// <summary>
+    /// The mask an effect's result is clipped to: the selection, or none for an effect that draws outside it
+    /// (<see cref="IDrawsOutsideSelection"/>). Its bounds are also the region to render.
+    /// </summary>
+    public static SelectionMask? ClipFor(IEffect effect, SelectionMask? selection)
+        => effect is IDrawsOutsideSelection || selection is null || selection.IsEmpty ? null : selection;
+
     /// <summary>Blend the effect result through a selection mask into a layer surface.</summary>
     public static void ApplyMasked(Surface target, Surface rendered, SelectionMask? mask)
     {

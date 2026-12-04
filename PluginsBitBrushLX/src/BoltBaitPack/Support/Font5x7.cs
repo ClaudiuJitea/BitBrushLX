@@ -3,21 +3,23 @@ namespace PluginsBitBrushLX.BoltBaitPack.Support;
 /// <summary>
 /// A compact 5×7 bitmap face used for the effects that draw labels. The original plugs used Arial via
 /// GDI+ / DirectWrite; this dependency-free face keeps the same information legible in the app's UI.
-/// Lower-case letters are rendered with the upper-case glyphs, as the meme and calendar effects did.
+/// Lower-case letters have their own glyphs on the same 5×7 body; g, j, p, q and y use an eighth descender
+/// row, which sits inside the 8-row line height, so mixed-case text keeps the upper-case layout.
 /// </summary>
 internal static class Font5x7
 {
     // Rows are 5 bits wide, most significant bit on the left, top row first.
     private static readonly byte[,] Glyphs = Build();
+    public const int Rows = 8;
 
     private static byte[,] Build()
     {
-        var g = new byte[95, 7];
+        var g = new byte[95, 8];
         void Set(char c, params byte[] rows)
         {
             int i = c - 32;
             if ((uint)i >= 95) return;
-            for (int r = 0; r < 7 && r < rows.Length; r++) g[i, r] = rows[r];
+            for (int r = 0; r < 8 && r < rows.Length; r++) g[i, r] = rows[r];
         }
 
         // ASCII 32..90: space, punctuation, digits, upper case.
@@ -90,24 +92,42 @@ internal static class Font5x7
         Set('|', 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100);
         Set('}', 0b01000, 0b00100, 0b00100, 0b00010, 0b00100, 0b00100, 0b01000);
         Set('~', 0, 0, 0b01001, 0b10110, 0, 0, 0);
+        // Lower case: x-height rows 2–6, ascenders from row 0, descenders in row 7.
+        Set('a', 0, 0, 0b01110, 0b00001, 0b01111, 0b10001, 0b01111, 0);
+        Set('b', 0b10000, 0b10000, 0b10110, 0b11001, 0b10001, 0b10001, 0b11110, 0);
+        Set('c', 0, 0, 0b01110, 0b10000, 0b10000, 0b10001, 0b01110, 0);
+        Set('d', 0b00001, 0b00001, 0b01101, 0b10011, 0b10001, 0b10001, 0b01111, 0);
+        Set('e', 0, 0, 0b01110, 0b10001, 0b11111, 0b10000, 0b01110, 0);
+        Set('f', 0b00110, 0b01001, 0b01000, 0b11100, 0b01000, 0b01000, 0b01000, 0);
+        Set('g', 0, 0, 0b01111, 0b10001, 0b10001, 0b01111, 0b00001, 0b01110);
+        Set('h', 0b10000, 0b10000, 0b10110, 0b11001, 0b10001, 0b10001, 0b10001, 0);
+        Set('i', 0b00100, 0, 0b01100, 0b00100, 0b00100, 0b00100, 0b01110, 0);
+        Set('j', 0b00010, 0, 0b00110, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100);
+        Set('k', 0b10000, 0b10000, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0);
+        Set('l', 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110, 0);
+        Set('m', 0, 0, 0b11010, 0b10101, 0b10101, 0b10001, 0b10001, 0);
+        Set('n', 0, 0, 0b10110, 0b11001, 0b10001, 0b10001, 0b10001, 0);
+        Set('o', 0, 0, 0b01110, 0b10001, 0b10001, 0b10001, 0b01110, 0);
+        Set('p', 0, 0, 0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000);
+        Set('q', 0, 0, 0b01111, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001);
+        Set('r', 0, 0, 0b10110, 0b11001, 0b10000, 0b10000, 0b10000, 0);
+        Set('s', 0, 0, 0b01111, 0b10000, 0b01110, 0b00001, 0b11110, 0);
+        Set('t', 0b01000, 0b01000, 0b11100, 0b01000, 0b01000, 0b01001, 0b00110, 0);
+        Set('u', 0, 0, 0b10001, 0b10001, 0b10001, 0b10011, 0b01101, 0);
+        Set('v', 0, 0, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100, 0);
+        Set('w', 0, 0, 0b10001, 0b10001, 0b10101, 0b10101, 0b01010, 0);
+        Set('x', 0, 0, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0);
+        Set('y', 0, 0, 0b10001, 0b10001, 0b10001, 0b01111, 0b00001, 0b01110);
+        Set('z', 0, 0, 0b11111, 0b00010, 0b00100, 0b01000, 0b11111, 0);
         return g;
     }
 
     public static bool IsSet(char c, int row, int col)
     {
-        if (row < 0 || row > 6 || col < 0 || col > 4) return false;
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        if (row < 0 || row >= Rows || col < 0 || col > 4) return false;
         int i = c - 32;
         if ((uint)i >= 95) i = '?' - 32;
         return (Glyphs[i, row] & (1 << (4 - col))) != 0;
-    }
-
-    public static bool Row(char c, int row)
-    {
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-        int i = c - 32;
-        if ((uint)i >= 95) i = '?' - 32;
-        return (Glyphs[i, row] & 0b10000) != 0;
     }
 
     public static int Measure(string text, int scale)
