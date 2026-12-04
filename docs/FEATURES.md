@@ -8,6 +8,7 @@ Living checklist. A box is checked only when the implementation exists **and** i
 - [x] Main window shell: menus, tabs, tool strip, options bar, panels, status bar
 - [x] Theme switching (Dark/Light/Default) persisted
 - [x] Settings JSON + portable sentinel
+- [x] Check for updates against GitHub releases (Help menu; optional once-a-day startup check, skip a version)
 
 ## M2 — Core, canvas, I/O
 
@@ -65,6 +66,8 @@ Living checklist. A box is checked only when the implementation exists **and** i
 - [x] Per-format save options + estimated size
 - [x] Optional AVIF/JXL registrations (read when codec is present)
 - [x] Plugin loading + sample plugin + errors dialog
+- [x] Interactive effect plugins: tool palette, brush-size/pressure/density toolbar, zoomable
+      painting canvas, brush-mesh undo/redo (Liquify port)
 
 ## M9 — Linux polish and packaging
 

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.GradientGrid</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.GradientGrid</AssemblyName>
+    <Description>PluginsBitBrushLX GradientGrid effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
+  </ItemGroup>
+</Project>

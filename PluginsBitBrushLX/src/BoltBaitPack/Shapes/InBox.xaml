@@ -1,0 +1,23 @@
+<ps:SimpleGeometryShape
+        xmlns="clr-namespace:PaintDotNet.UI.Media;assembly=PaintDotNet.Framework"
+        xmlns:ps="clr-namespace:PaintDotNet.Shapes;assembly=PaintDotNet.Framework"
+        DisplayName="InBox">
+    <GeometryGroup FillRule="EvenOdd">
+        <PathGeometry>
+				<PathFigure IsClosed="True" IsFilled="True" StartPoint="130,360">
+					<LineSegment Point="130,280" />
+					<LineSegment Point="190,150" />
+					<LineSegment Point="310,150" />
+					<LineSegment Point="360,280" />
+					<LineSegment Point="360,360" />
+				</PathFigure>
+				<PathFigure IsClosed="False" IsFilled="False" StartPoint="360,280">
+					<LineSegment Point="310,280" />
+					<LineSegment Point="290,310" />
+					<LineSegment Point="210,310" />
+					<LineSegment Point="190,280" />
+					<LineSegment Point="130,280" />
+				</PathFigure>
+        </PathGeometry>
+    </GeometryGroup>
+</ps:SimpleGeometryShape>

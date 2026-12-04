@@ -1,0 +1,44 @@
+<ps:SimpleGeometryShape xmlns="clr-namespace:PaintDotNet.UI.Media;assembly=PaintDotNet.Framework"
+                        xmlns:ps="clr-namespace:PaintDotNet.Shapes;assembly=PaintDotNet.Framework"
+                        DisplayName="3D Star">
+	<PathGeometry FillRule="Nonzero">
+		<PathFigure IsClosed="True" IsFilled="True" StartPoint="400,300">
+			<LineSegment Point="400,30" IsSmoothJoin="True" />
+			<LineSegment Point="461,217" IsSmoothJoin="True" />
+			<LineSegment Point="400,300" IsSmoothJoin="True" />
+		</PathFigure>
+		<PathFigure IsClosed="True" IsFilled="True" StartPoint="400,300">
+			<LineSegment Point="655,219" IsSmoothJoin="True" />
+			<LineSegment Point="499,333" IsSmoothJoin="True" />
+			<LineSegment Point="400,300" IsSmoothJoin="True" />
+		</PathFigure>
+		<PathFigure IsClosed="True" IsFilled="True" StartPoint="400,300">
+			<LineSegment Point="599,520" IsSmoothJoin="True" />
+			<LineSegment Point="400,405" IsSmoothJoin="True" />
+			<LineSegment Point="400,300" IsSmoothJoin="True" />
+		</PathFigure>
+		<PathFigure IsClosed="True" IsFilled="True" StartPoint="400,300">
+			<LineSegment Point="241,520" IsSmoothJoin="True" />
+			<LineSegment Point="302,333" IsSmoothJoin="True" />
+			<LineSegment Point="400,300" IsSmoothJoin="True" />
+		</PathFigure>
+		<PathFigure IsClosed="True" IsFilled="True" StartPoint="400,300">
+			<LineSegment Point="143,217" IsSmoothJoin="True" />
+			<LineSegment Point="340,217" IsSmoothJoin="True" />
+			<LineSegment Point="400,300" IsSmoothJoin="True" />
+		</PathFigure>
+		<PathFigure IsClosed="False" IsFilled="False" StartPoint="400,30">
+			<LineSegment Point="461,217" />
+			<LineSegment Point="655,219" />
+			<LineSegment Point="499,333" />
+			<LineSegment Point="599,520" />
+			<LineSegment Point="400,405" />
+			<LineSegment Point="241,520" />
+			<LineSegment Point="302,333" />
+			<LineSegment Point="141,217" />
+			<LineSegment Point="340,217" />
+			<LineSegment Point="400,30" />
+			<LineSegment Point="461,217" />
+        </PathFigure>
+	</PathGeometry>
+</ps:SimpleGeometryShape>

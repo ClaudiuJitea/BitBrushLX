@@ -194,6 +194,29 @@
       <Setter Property="BorderBrush" Value="#60A5FA"/>
     </Style>
 
+    <!-- Interactive tool-effect palette (Liquify & friends) -->
+    <Style Selector="Button.palette-tool">
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="MinWidth" Value="34"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.palette-tool:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+    </Style>
+    <Style Selector="Button.palette-tool.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioAccentSoft}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+
     <!-- Compact icon action buttons (layers, colors, zoom) -->
     <Style Selector="Button.icon-btn">
       <Setter Property="Width" Value="28"/>

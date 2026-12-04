@@ -1,0 +1,16 @@
+<ps:SimpleGeometryShape
+        xmlns="clr-namespace:PaintDotNet.UI.Media;assembly=PaintDotNet.Framework"
+        xmlns:ps="clr-namespace:PaintDotNet.Shapes;assembly=PaintDotNet.Framework"
+        DisplayName="Person">
+    <GeometryGroup FillRule="EvenOdd">
+        <PathGeometry>
+				<PathFigure IsClosed="True" IsFilled="True" StartPoint="240,160">
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="310,220" />
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="240,160" />
+				</PathFigure>
+				<PathFigure IsClosed="False" IsFilled="False" StartPoint="350,310">
+					<BezierSegment Point1="339,213" Point2="210,210" Point3="200,310" />
+				</PathFigure>
+        </PathGeometry>
+    </GeometryGroup>
+</ps:SimpleGeometryShape>

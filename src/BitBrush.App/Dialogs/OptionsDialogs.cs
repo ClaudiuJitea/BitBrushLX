@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using BitBrush.App.Controls;
 using BitBrush.App.Services;
@@ -178,6 +179,7 @@ public sealed class SettingsDialog : Window
     private readonly ComboBox _units;
     private readonly ComboBox _resampling;
     private readonly StudioNumberStepper _autosaveSeconds;
+    private readonly CheckBox _updates;
 
     public SettingsDialog()
     {
@@ -191,6 +193,7 @@ public sealed class SettingsDialog : Window
         _rulers = new CheckBox { Content = "Show canvas rulers", IsChecked = settings.ShowRulers, FontSize = 12 };
         _autosave = new CheckBox { Content = "Enable crash recovery autosave", IsChecked = settings.AutosaveRecovery, FontSize = 12 };
         _autosaveSeconds = Dlg.Stepper(settings.AutosaveSeconds, 10, 3600, 10, 128);
+        _updates = new CheckBox { Content = "Check for updates on startup (once a day)", IsChecked = settings.CheckForUpdates, FontSize = 12 };
         _units = new ComboBox
         {
             ItemsSource = new[] { "Pixels", "Inches", "Centimeters" },
@@ -220,6 +223,8 @@ public sealed class SettingsDialog : Window
                 Dlg.Section("Defaults",
                     Dlg.FormRow("Measurement units", _units, 145),
                     Dlg.FormRow("Resampling filter", _resampling, 145)),
+                Dlg.Section("Updates",
+                    _updates),
             },
         };
         Content = Dlg.Shell(body,
@@ -236,6 +241,7 @@ public sealed class SettingsDialog : Window
         s.ShowRulers = _rulers.IsChecked == true;
         s.AutosaveRecovery = _autosave.IsChecked == true;
         s.AutosaveSeconds = (int)Math.Round(_autosaveSeconds.Value);
+        s.CheckForUpdates = _updates.IsChecked == true;
         s.Units = _units.SelectedItem as string ?? "Pixels";
         s.DefaultResampling = _resampling.SelectedItem as string ?? "Adaptive (High Quality)";
         App.SettingsService.Save(s);
@@ -254,6 +260,8 @@ public sealed class EffectPreviewContext
     public SelectionMask? Selection { get; init; }
     public IReadOnlyList<Layer> Layers { get; init; } = Array.Empty<Layer>();
     public int ActiveIndex { get; init; } = -1;
+    public Surface? Clipboard { get; init; }
+    public Func<string, Surface?>? LoadImage { get; init; }
 
     /// <summary>Show a full-size layer result on the canvas; null restores the original pixels.</summary>
     public Action<Surface?, RectI>? ShowOnCanvas { get; init; }
@@ -272,6 +280,7 @@ public sealed class EffectDialog : Window
     private readonly SelectionMask? _selection;
     private readonly EffectPreviewContext _context;
     private readonly EffectConfig _config;
+    private readonly EffectContext _effectContext;
     private readonly Dictionary<string, Control> _editors = new();
     private readonly Image _preview;
     private readonly CheckBox _previewEnabled;
@@ -304,6 +313,23 @@ public sealed class EffectDialog : Window
         _source = context.Original;
         _selection = context.Selection is { IsEmpty: false } sel ? sel : null;
         _config = EffectRegistry.CreateConfig(effect);
+        _effectContext = new EffectContext
+        {
+            Layers = _context.Layers
+                .Select(l => new EffectLayerSource
+                {
+                    Name = l.Name,
+                    Surface = l.Surface,
+                    Visible = l.Visible,
+                    Opacity = l.Opacity,
+                    BlendMode = l.BlendMode,
+                })
+                .ToArray(),
+            ActiveLayerIndex = _context.ActiveIndex,
+            Selection = _context.Selection,
+            Clipboard = _context.Clipboard,
+            LoadImage = _context.LoadImage,
+        };
         Title = effect.Name;
         Dlg.InitModal(this, 820, autoHeight: false);
         Height = 600;
@@ -458,7 +484,7 @@ public sealed class EffectDialog : Window
         // Footer bar
         var resetButton = Dlg.MakeButton("Reset", () =>
         {
-            foreach (var p in effect.Properties) _config[p.Name] = p.DefaultValue;
+            foreach (var p in effect.Properties) _config[p.Name] = EffectConfig.InitialValue(p);
             RebuildEditorValues();
             _configVersion++;
             StartPreview();
@@ -521,7 +547,7 @@ public sealed class EffectDialog : Window
         {
             case EffectPropertyType.Bool:
             {
-                var cb = new CheckBox { Content = p.DisplayName, IsChecked = (bool)p.DefaultValue, FontSize = 12 };
+                var cb = new CheckBox { Content = p.DisplayName, IsChecked = _config.GetBool(p.Name), FontSize = 12 };
                 cb.IsCheckedChanged += (_, _) => { _config[p.Name] = cb.IsChecked == true; SchedulePreview(); };
                 _editors[p.Name] = cb;
                 return Dlg.Card(cb);
@@ -529,7 +555,7 @@ public sealed class EffectDialog : Window
             case EffectPropertyType.Enum:
             {
                 var choices = p.Choices ?? Array.Empty<string>();
-                int idx = Math.Clamp(Convert.ToInt32(p.DefaultValue), 0, Math.Max(0, choices.Length - 1));
+                int idx = Math.Clamp(_config.GetInt(p.Name), 0, Math.Max(0, choices.Length - 1));
                 var combo = new ComboBox { ItemsSource = choices, SelectedIndex = idx, HorizontalAlignment = HorizontalAlignment.Stretch };
                 combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) { _config[p.Name] = combo.SelectedIndex; SchedulePreview(); } };
                 editor = combo;
@@ -537,7 +563,7 @@ public sealed class EffectDialog : Window
             }
             case EffectPropertyType.Color:
             {
-                var color = (ColorBgra)p.DefaultValue;
+                var color = _config.GetColor(p.Name);
                 var swatch = new Border
                 {
                     Width = 22,
@@ -588,7 +614,7 @@ public sealed class EffectDialog : Window
             }
             case EffectPropertyType.Point:
             {
-                var point = (PointD)p.DefaultValue;
+                var point = _config.GetPoint(p.Name);
                 var x = new StudioNumberStepper(point.X, -10000, 10000, 0.01, "0.00") { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
                 var y = new StudioNumberStepper(point.Y, -10000, 10000, 0.01, "0.00") { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
                 x.ValueChanged += _ => { _config[p.Name] = new PointD(x.Value, y.Value); SchedulePreview(); };
@@ -603,18 +629,144 @@ public sealed class EffectDialog : Window
                 editor = panel;
                 break;
             }
+            case EffectPropertyType.Layer:
+            {
+                var names = _context.Layers.Select(l => l.Name).ToArray();
+                int idx = names.Length == 0 ? 0 : Math.Clamp(Convert.ToInt32(p.DefaultValue), 0, names.Length - 1);
+                var combo = new ComboBox
+                {
+                    ItemsSource = names.Length > 0 ? names : new[] { "(current layer)" },
+                    SelectedIndex = idx,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                };
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (combo.SelectedIndex < 0) return;
+                    _config[p.Name] = combo.SelectedIndex;
+                    SchedulePreview();
+                };
+                editor = combo;
+                break;
+            }
             case EffectPropertyType.String:
             {
-                var tb = new TextBox { Text = (string)p.DefaultValue, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
+                var tb = new TextBox { Text = _config.GetString(p.Name), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
                 tb.TextChanged += (_, _) => { _config[p.Name] = tb.Text ?? string.Empty; SchedulePreview(); };
                 editor = tb;
+                break;
+            }
+            case EffectPropertyType.Action:
+            {
+                var button = new Button { Content = p.DisplayName, Classes = { "dialog-btn" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+                button.Click += (_, _) => { _config[p.Name] = _config.GetInt(p.Name) + 1; SchedulePreview(); };
+                _editors[p.Name] = button;
+                return Dlg.Card(button);
+            }
+            case EffectPropertyType.File:
+            {
+                var spec = p.Spec as EffectFileSpec;
+                var pathText = new TextBlock
+                {
+                    Text = FileLabel(_config.GetString(p.Name)),
+                    FontSize = 12,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var browse = new Button { Content = "Browse…", Classes = { "dialog-btn" } };
+                browse.Click += async (_, _) =>
+                {
+                    var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+                    {
+                        Title = p.DisplayName,
+                        AllowMultiple = false,
+                        FileTypeFilter = spec is null
+                            ? null
+                            : new[] { new Avalonia.Platform.Storage.FilePickerFileType(spec.Description) { Patterns = spec.Patterns.ToArray() } },
+                    });
+                    if (files.Count == 0) return;
+                    string path = files[0].Path.LocalPath;
+                    pathText.Text = FileLabel(path);
+                    ToolTip.SetTip(pathText, path);
+                    _config[p.Name] = path;
+                    SchedulePreview();
+                };
+                var clear = new Button { Content = "Clear", Classes = { "dialog-btn" } };
+                clear.Click += (_, _) =>
+                {
+                    pathText.Text = FileLabel(string.Empty);
+                    _config[p.Name] = string.Empty;
+                    SchedulePreview();
+                };
+                var panel = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto,6,Auto") };
+                Grid.SetColumn(pathText, 0);
+                Grid.SetColumn(browse, 2);
+                Grid.SetColumn(clear, 4);
+                panel.Children.Add(pathText);
+                panel.Children.Add(browse);
+                panel.Children.Add(clear);
+                editor = panel;
+                break;
+            }
+            case EffectPropertyType.Gradient:
+            {
+                var spec = p.Spec as EffectGradientSpec;
+                var gradientEditor = new GradientEditor(_config.GetGradient(p.Name))
+                {
+                    PickColor = async initial =>
+                    {
+                        var dlg = new ColorPickerDialog(initial);
+                        return await dlg.ShowDialog<bool>(this) ? dlg.SelectedColor : null;
+                    },
+                };
+                gradientEditor.GradientChanged += g => { _config[p.Name] = g; SchedulePreview(); };
+                var stack = new StackPanel { Spacing = 6 };
+                if (spec is { Presets.Count: > 0 })
+                {
+                    var presets = new ComboBox
+                    {
+                        PlaceholderText = "Presets",
+                        ItemsSource = spec.Presets.Select(x => x.Name).ToArray(),
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                    };
+                    presets.SelectionChanged += (_, _) =>
+                    {
+                        if (presets.SelectedIndex < 0) return;
+                        var g = spec.Presets[presets.SelectedIndex].Gradient;
+                        gradientEditor.Gradient = g;
+                        _config[p.Name] = g;
+                        SchedulePreview();
+                    };
+                    stack.Children.Add(presets);
+                }
+                stack.Children.Add(gradientEditor);
+                stack.Children.Add(new TextBlock
+                {
+                    Text = "Double-click to add or change a colour; drag a colour to move it; right-click for more.",
+                    FontSize = 10.5,
+                    Opacity = 0.6,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                editor = stack;
+                break;
+            }
+            case EffectPropertyType.CurveSet:
+            {
+                if (p.Spec is not EffectCurveSetSpec spec) goto default;
+                var curves = new CurveSetEditor(_config.GetCurveSet(p.Name), spec);
+                curves.ValueChanged += v => { _config[p.Name] = v; SchedulePreview(); };
+                var source = _source;
+                _ = Task.Run(() => CurveHistograms(source, spec)).ContinueWith(t =>
+                {
+                    if (t.IsCompletedSuccessfully) Dispatcher.UIThread.Post(() => curves.SetHistogram(mode => mode < t.Result.Length ? t.Result[mode] : null));
+                });
+                editor = curves;
                 break;
             }
             case EffectPropertyType.Int:
             case EffectPropertyType.Angle:
             default:
             {
-                double def = Convert.ToDouble(p.DefaultValue);
+                double def = _config.GetDouble(p.Name);
                 double max = p.Max > p.Min ? p.Max : p.Min + 1;
                 double step = p.Type == EffectPropertyType.Int ? 1 : (p.Step > 0 ? p.Step : 0.01);
                 string fmt = p.Type == EffectPropertyType.Int ? "0" : (step < 0.1 ? "0.00" : step < 1 ? "0.0" : "0");
@@ -655,6 +807,38 @@ public sealed class EffectDialog : Window
         }
         _editors[p.Name] = editor;
         return Row(p.DisplayName, editor, p);
+    }
+
+    private static string FileLabel(string path) => string.IsNullOrEmpty(path) ? "No file chosen" : System.IO.Path.GetFileName(path);
+
+    /// <summary>
+    /// Per-mode source histograms for a curves editor, by channel name: Red/Green/Blue/Alpha are the plain
+    /// channels, Luminosity uses the luma weights, Cyan/Magenta/Yellow are the inverted primaries.
+    /// </summary>
+    private static long[][]?[] CurveHistograms(Surface source, EffectCurveSetSpec spec)
+    {
+        var r = new long[256]; var g = new long[256]; var b = new long[256]; var a = new long[256]; var l = new long[256];
+        var px = source.Pixels;
+        int step = Math.Max(1, px.Length / 2_000_000);
+        for (int i = 0; i < px.Length; i += step)
+        {
+            var c = px[i];
+            a[c.A]++;
+            if (c.A == 0) continue;
+            r[c.R]++; g[c.G]++; b[c.B]++;
+            l[(7471 * c.B + 38470 * c.G + 19595 * c.R) >> 16]++;
+        }
+        long[]? Pick(string name) => name switch
+        {
+            "Red" => r, "Green" => g, "Blue" => b, "Alpha" => a, "Luminosity" => l,
+            "Cyan" => r.Reverse().ToArray(), "Magenta" => g.Reverse().ToArray(), "Yellow" => b.Reverse().ToArray(),
+            _ => null,
+        };
+        return spec.Modes.Select(m =>
+        {
+            var hist = m.Channels.Select(ch => Pick(ch.Name)).ToArray();
+            return hist.All(h => h is not null) ? hist.Select(h => h!).ToArray() : null;
+        }).ToArray();
     }
 
     private static Control Row(string label, Control editor, EffectProperty property)
@@ -899,7 +1083,7 @@ public sealed class EffectDialog : Window
             var (result, thumb) = await Task.Run(() =>
             {
                 RectI? roi = selection?.GetBounds();
-                using var rendered = EffectRenderer.Render(effect, source, config, roi, cts.Token, progress);
+                using var rendered = EffectRenderer.Render(effect, source, config, roi, cts.Token, progress, _effectContext);
                 cts.Token.ThrowIfCancellationRequested();
                 var full = source.Clone();
                 EffectRenderer.ApplyMasked(full, rendered, selection);

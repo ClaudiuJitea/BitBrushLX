@@ -1,0 +1,30 @@
+<ps:SimpleGeometryShape
+        xmlns="clr-namespace:PaintDotNet.UI.Media;assembly=PaintDotNet.Framework"
+        xmlns:ps="clr-namespace:PaintDotNet.Shapes;assembly=PaintDotNet.Framework"
+        DisplayName="Group">
+    <GeometryGroup FillRule="EvenOdd">
+        <PathGeometry>
+				<PathFigure IsClosed="True" IsFilled="True" StartPoint="240,160">
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="310,220" />
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="240,160" />
+				</PathFigure>
+				<PathFigure IsClosed="False" IsFilled="false" StartPoint="350,310">
+					<BezierSegment Point1="339,213" Point2="210,210" Point3="200,310" />
+				</PathFigure>
+				<PathFigure IsClosed="True" IsFilled="True" StartPoint="340,060">
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="410,120" />
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="340,060" />
+				</PathFigure>
+				<PathFigure IsClosed="False" IsFilled="False" StartPoint="450,210">
+					<BezierSegment Point1="440,113" Point2="330,132" Point3="310,150" />
+				</PathFigure>
+				<PathFigure IsClosed="True" IsFilled="True" StartPoint="140,060">
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="210,120" />
+					<ArcSegment Size="46.1,46.1" RotationAngle="0" IsLargeArc="False" SweepDirection="CounterClockwise" Point="140,060" />
+				</PathFigure>
+				<PathFigure IsClosed="False" IsFilled="False" StartPoint="100,210">
+					<BezierSegment Point1="110,113" Point2="230,132" Point3="240,150" />
+				</PathFigure>
+        </PathGeometry>
+    </GeometryGroup>
+</ps:SimpleGeometryShape>

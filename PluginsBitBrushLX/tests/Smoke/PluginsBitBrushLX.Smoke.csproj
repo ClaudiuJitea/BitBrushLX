@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PluginsBitBrushLX.Smoke</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Smoke</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Update="BitBrush.Core" Private="true" />
+    <Reference Update="BitBrush.Imaging" Private="true" />
+    <Reference Update="BitBrush.IO" Private="true" />
+    <Reference Update="BitBrush.Plugins.Abstractions" Private="true" />
+  </ItemGroup>
+</Project>

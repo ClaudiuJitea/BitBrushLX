@@ -1,0 +1,12 @@
+<ps:SimpleGeometryShape
+    xmlns="clr-namespace:PaintDotNet.UI.Media;assembly=PaintDotNet.Framework"
+    xmlns:ps="clr-namespace:PaintDotNet.Shapes;assembly=PaintDotNet.Framework"
+    DisplayName="Right Curve">
+    <PathGeometry FillRule="Nonzero">
+        <PathFigure IsClosed="False" IsFilled="True" StartPoint="1.25,0.75">
+            <LineSegment Point="1.25,1" IsSmoothJoin="True" />
+			<BezierSegment Point1="1.25,2" Point2="1.25,2" Point3="0.25,2" />
+            <LineSegment Point="0,2" IsSmoothJoin="True" />
+        </PathFigure>
+    </PathGeometry>
+</ps:SimpleGeometryShape>

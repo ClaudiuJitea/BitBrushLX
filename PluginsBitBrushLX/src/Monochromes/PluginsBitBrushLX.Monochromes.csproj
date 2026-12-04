@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Monochromes</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Monochromes</AssemblyName>
+    <Description>PluginsBitBrushLX Monochromes effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Kernels/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Blurs</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Blurs</AssemblyName>
+    <Description>PluginsBitBrushLX Blurs effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Kernels/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.ColorAccent</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.ColorAccent</AssemblyName>
+    <Description>PluginsBitBrushLX ColorAccent effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Kernels/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

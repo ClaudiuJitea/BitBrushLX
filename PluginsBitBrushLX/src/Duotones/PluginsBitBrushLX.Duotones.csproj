@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Duotones</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Duotones</AssemblyName>
+    <Description>PluginsBitBrushLX Duotones effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Kernels/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

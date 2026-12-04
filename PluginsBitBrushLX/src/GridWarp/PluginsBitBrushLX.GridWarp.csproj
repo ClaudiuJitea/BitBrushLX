@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.GridWarp</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.GridWarp</AssemblyName>
+    <Description>PluginsBitBrushLX GridWarp effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
+  </ItemGroup>
+</Project>

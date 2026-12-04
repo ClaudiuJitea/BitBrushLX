@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Stitch</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Stitch</AssemblyName>
+    <Description>PluginsBitBrushLX Stitch effect for BitBrushLX.</Description>
+  </PropertyGroup>
+</Project>

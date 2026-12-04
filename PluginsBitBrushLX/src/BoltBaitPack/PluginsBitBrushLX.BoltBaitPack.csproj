@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.BoltBaitPack</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.BoltBaitPack</AssemblyName>
+    <Description>BoltBait effect pack for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
+    <Compile Include="../../shared/Kernels/PortMath.cs" Link="Shared/PortMath.cs" />
+    <Compile Include="../../shared/Kernels/DiskKernel.cs" Link="Shared/DiskKernel.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- BoltBait's custom shapes (Paint.NET shape-tool XAML), drawn by the Shapes effect. -->
+    <EmbeddedResource Include="Shapes/*.xaml" LogicalName="PluginsBitBrushLX.BoltBaitPack.Shapes.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Smudge</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Smudge</AssemblyName>
+    <Description>PluginsBitBrushLX Smudge effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
+    <Compile Include="../../shared/Compat/PaintToolSession.cs" Link="Shared/PaintToolSession.cs" />
+    <EmbeddedResource Include="Resources/Paintbrush.png" LogicalName="Paintbrush.png" />
+  </ItemGroup>
+</Project>

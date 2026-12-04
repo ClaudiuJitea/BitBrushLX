@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.RandomShapeFill</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.RandomShapeFill</AssemblyName>
+    <Description>PluginsBitBrushLX RandomShapeFill effect for BitBrushLX.</Description>
+  </PropertyGroup>
+</Project>

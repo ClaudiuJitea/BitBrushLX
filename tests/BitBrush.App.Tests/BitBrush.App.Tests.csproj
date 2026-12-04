@@ -13,4 +13,10 @@
     <ProjectReference Include="..\..\src\BitBrush.App\BitBrush.App.csproj" />
     <ProjectReference Include="..\..\samples\BitBrush.SamplePlugin\BitBrush.SamplePlugin.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The Liquify port ships in PluginsBitBrushLX; the tests drive its prebuilt DLL through the host dialog. -->
+    <Reference Include="PluginsBitBrushLX.Liquify">
+      <HintPath>..\..\PluginsBitBrushLX\dist\PluginsBitBrushLX.Liquify.dll</HintPath>
+    </Reference>
+  </ItemGroup>
 </Project>

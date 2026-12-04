@@ -34,7 +34,7 @@ Ordered core → advanced. Each row names the code that carries it.
 | Per-row PNG filter selection by smallest sum of absolute residuals | `LosslessCodecs.cs` (`PngCodec.Filter` at 94, `TryRead` at 134), ADR-0014 |
 | GIF palette computed from each image's own pixels, index 0 reserved black, padded to 256 so the `0xF7` flag stays truthful | ADR-0016 |
 | Native `.bblx` container; atomic saves (sibling temp file, `FileMode.CreateNew`, flush to disk, move-with-overwrite) | `BblxFileType.cs`, `AtomicFile.cs` (2425 B), ADR-0011, ADR-0004 |
-| Plugin API with a collectible `AssemblyLoadContext`, dependency resolver and a sample plugin | `src/BitBrush.Plugins.Abstractions/`, `samples/BitBrush.SamplePlugin/`, ADR-0008 |
+| Plugin API with a collectible `AssemblyLoadContext`, dependency resolver, a sample plugin and interactive tool effects (`IInteractiveEffect`, host-supplied palette/canvas) | `src/BitBrush.Plugins.Abstractions/`, `src/BitBrush.Imaging/InteractiveEffectModel.cs`, `samples/BitBrush.SamplePlugin/`, ADR-0008 |
 | Avalonia shell: menus, tabs, tool strip, options bar, panels, status bar, three themes, canvas zoom 1 %–3200 %, rulers, pixel grid, checkerboard | `src/BitBrush.App/`, ADR-0003 |
 | Minimum-compressed PNG save option, and no save option that is not read | ADR-0013 |
 | Linux packaging: `.desktop` entry, MIME association, AppImage recipe, Flatpak manifest, self-contained publish | `packaging/` |
@@ -76,7 +76,7 @@ as debt:
 
 - `dotnet build -warnaserror` — 0 warnings, 0 errors, 15 projects. Warnings are errors solution-wide
   (`Directory.Build.props`), so this is a real gate.
-- `dotnet test` — **498 passed, 0 failed, 0 skipped**: Core 60, Imaging 371, IO 30, Tools 26, App 11.
+- `dotnet test` — **524 passed, 0 failed, 0 skipped**: Core 60, Imaging 371, IO 30, Tools 26, App 37.
 
 ## 6. Documentation discrepancies noticed while writing this
 

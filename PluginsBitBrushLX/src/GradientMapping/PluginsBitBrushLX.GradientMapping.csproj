@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.GradientMapping</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.GradientMapping</AssemblyName>
+    <Description>PluginsBitBrushLX GradientMapping effect for BitBrushLX.</Description>
+  </PropertyGroup>
+</Project>

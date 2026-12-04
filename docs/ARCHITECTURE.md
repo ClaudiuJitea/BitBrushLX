@@ -76,6 +76,13 @@ confirmed for flat formats. AVIF/JXL are optional read-only registrations.
 `IBitBrushPlugin` + `IEffectPlugin`/`IFileTypePlugin`; loaded from per-user directories with a collectible
 `AssemblyLoadContext` and dependency resolver. Plugin load failures are listed in Help → Plugins.
 
+An effect can additionally implement `BitBrush.Imaging.IInteractiveEffect`. The host then opens
+`InteractiveEffectDialog` instead of the generated property sheet: the plugin declares a vertical tool
+palette, a compact size/pressure/density toolbar and optional state-file support, and the dialog supplies
+the zoomable canvas, brush ring, undo/redo and commit. Pointer actions go to an
+`IInteractiveEffectSession`, which owns the accumulated warp state and renders dirty rectangles as the
+user paints. This is how the Liquify port keeps the original's drag-and-hold behaviour.
+
 ## Settings and recovery
 
 JSON at `~/.config/BitBrushLX/settings.json` (or `<exe>/config` with `BitBrushLX.portable`), XDG cache for

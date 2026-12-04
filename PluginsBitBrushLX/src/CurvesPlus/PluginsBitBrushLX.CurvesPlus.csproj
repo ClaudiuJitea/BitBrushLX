@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.CurvesPlus</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.CurvesPlus</AssemblyName>
+    <Description>PluginsBitBrushLX CurvesPlus effect for BitBrushLX.</Description>
+  </PropertyGroup>
+</Project>

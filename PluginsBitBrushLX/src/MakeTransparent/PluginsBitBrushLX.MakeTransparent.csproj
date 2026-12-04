@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.MakeTransparent</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.MakeTransparent</AssemblyName>
+    <Description>PluginsBitBrushLX MakeTransparent effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Kernels/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

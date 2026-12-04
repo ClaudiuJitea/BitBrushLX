@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Liquify</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Liquify</AssemblyName>
+    <Description>PluginsBitBrushLX Liquify effect for BitBrushLX.</Description>
+  </PropertyGroup>
+</Project>

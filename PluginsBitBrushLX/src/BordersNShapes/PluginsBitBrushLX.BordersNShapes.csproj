@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.BordersNShapes</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.BordersNShapes</AssemblyName>
+    <Description>PluginsBitBrushLX BordersNShapes effect for BitBrushLX.</Description>
+  </PropertyGroup>
+</Project>

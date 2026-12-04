@@ -50,6 +50,9 @@ public sealed partial class MainWindow : Window
         BuildDynamicMenus();
         WireCanvas();
         InitializePalette();
+        InitializeInspectorLayout();
+        EnableWheelHorizontalScroll(OptionsBar, OptionsBarScroller);
+        EnableWheelHorizontalScroll(TabStripContent, TabStripScroller);
         LoadPlugins();
         RestoreWindowPlacement();
 
@@ -75,6 +78,8 @@ public sealed partial class MainWindow : Window
             if (TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle) StartupNotification.Complete(handle.Handle);
         };
         Opened += async (_, _) => await CheckRecoveryAsync();
+        Opened += (_, _) => ScheduleAutomaticUpdateCheck();
+        Closed += (_, _) => _updateCts.Cancel();
         SetupDragDrop();
         if (App.SingleInstance is { } singleInstance)
         {
@@ -393,11 +398,11 @@ public sealed partial class MainWindow : Window
                 Header = $"Repeat {_lastEffect.Name}",
                 InputGesture = new KeyGesture(Key.F, KeyModifiers.Control),
             };
-            repeat.Click += async (_, _) => await ApplyEffectAsync(_lastEffect, new EffectConfig(_lastConfig));
+            repeat.Click += async (_, _) => await RepeatLastEffectAsync();
             EffectsMenu.Items.Add(repeat);
             EffectsMenu.Items.Add(new Separator());
         }
-        var categoryOrder = new[] { "Artistic", "Blurs", "Color", "Distort", "Noise", "Object", "Photo", "Render", "Stylize", "Effects" };
+        var categoryOrder = new[] { "Artistic", "Blurs", "Color", "Distort", "Tools", "Noise", "Object", "Photo", "Render", "Stylize", "Effects" };
         foreach (var category in categoryOrder)
         {
             var items = EffectRegistry.Effects.Where(e => string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Name).ToList();

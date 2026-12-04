@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.OutlineObject</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.OutlineObject</AssemblyName>
+    <Description>PluginsBitBrushLX OutlineObject effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
+  </ItemGroup>
+</Project>

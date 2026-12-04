@@ -676,3 +676,60 @@ public sealed class UnsavedChangesDialog : Window
 
     public UnsavedChoice Choice => _choice;
 }
+
+public enum UpdateChoice
+{
+    Later,
+    Download,
+    Skip,
+}
+
+/// <summary>Tells the user a newer release exists, with its notes, and offers the release page.</summary>
+public sealed class UpdateDialog : Window
+{
+    public UpdateDialog(UpdateInfo update, Version current, bool offerSkip)
+    {
+        Title = "Update Available";
+        Dlg.InitModal(this, 480);
+
+        string published = update.PublishedAt is { } when ? $" · released {when.LocalDateTime:d MMM yyyy}" : "";
+        var header = new StackPanel
+        {
+            Spacing = 3,
+            Children =
+            {
+                new TextBlock { Text = $"{update.Name} is available", FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new TextBlock
+                {
+                    Text = $"You have version {current.ToString(3)}; the latest is {update.Version.ToString(3)}{published}.",
+                    FontSize = 12, Opacity = 0.72, TextWrapping = TextWrapping.Wrap,
+                },
+            },
+        };
+
+        var body = new StackPanel { Spacing = 12, Children = { header } };
+        if (update.Notes.Length > 0)
+        {
+            body.Children.Add(Dlg.Section("What's new",
+                new ScrollViewer
+                {
+                    MaxHeight = 220,
+                    VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                    Content = new TextBlock { Text = update.Notes, TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 18, Opacity = 0.86 },
+                }));
+        }
+        if (UpdateService.IsFlatpak)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = "This copy runs as a Flatpak: install the update from your software centre or with “flatpak update”.",
+                TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Opacity = 0.65,
+            });
+        }
+
+        Control? skip = offerSkip ? Dlg.MakeButton("Skip This Version", () => Close(UpdateChoice.Skip)) : null;
+        Content = Dlg.Shell(body, skip,
+            Dlg.MakeButton("Later", () => Close(UpdateChoice.Later), isCancel: true),
+            Dlg.MakeButton("Open Release Page", () => Close(UpdateChoice.Download), primary: true));
+    }
+}

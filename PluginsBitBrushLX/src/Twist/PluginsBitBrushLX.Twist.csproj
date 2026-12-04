@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PluginsBitBrushLX.Twist</RootNamespace>
+    <AssemblyName>PluginsBitBrushLX.Twist</AssemblyName>
+    <Description>PluginsBitBrushLX Twist effect for BitBrushLX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
+    <Compile Include="../../shared/Compat/PaintToolSession.cs" Link="Shared/PaintToolSession.cs" />
+  </ItemGroup>
+</Project>

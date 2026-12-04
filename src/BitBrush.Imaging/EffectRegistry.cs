@@ -106,7 +106,7 @@ public static class EffectRegistry
 public static class EffectRenderer
 {
     public static Surface Render(IEffect effect, Surface source, EffectConfig config, RectI? roi = null,
-        CancellationToken cancellationToken = default, IProgress<double>? progress = null)
+        CancellationToken cancellationToken = default, IProgress<double>? progress = null, EffectContext? context = null)
     {
         var destination = new Surface(source.Width, source.Height);
         var request = new EffectRenderRequest
@@ -117,6 +117,7 @@ public static class EffectRenderer
             Roi = (roi ?? source.Bounds).Intersect(source.Bounds),
             CancellationToken = cancellationToken,
             Progress = progress,
+            Context = context ?? EffectContext.Empty,
         };
         effect.Render(request);
         return destination;

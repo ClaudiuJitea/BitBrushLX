@@ -1,0 +1,38 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Blurs/PluginsBitBrushLX.Blurs.csproj" />
+    <Project Path="src/BoltBaitPack/PluginsBitBrushLX.BoltBaitPack.csproj" />
+    <Project Path="src/BordersNShapes/PluginsBitBrushLX.BordersNShapes.csproj" />
+    <Project Path="src/ColorAccent/PluginsBitBrushLX.ColorAccent.csproj" />
+    <Project Path="src/ColorMatch/PluginsBitBrushLX.ColorMatch.csproj" />
+    <Project Path="src/CurvesPlus/PluginsBitBrushLX.CurvesPlus.csproj" />
+    <Project Path="src/DropShadow/PluginsBitBrushLX.DropShadow.csproj" />
+    <Project Path="src/Duotones/PluginsBitBrushLX.Duotones.csproj" />
+    <Project Path="src/FadeEdge/PluginsBitBrushLX.FadeEdge.csproj" />
+    <Project Path="src/Film/PluginsBitBrushLX.Film.csproj" />
+    <Project Path="src/GradientBars/PluginsBitBrushLX.GradientBars.csproj" />
+    <Project Path="src/GradientBlocks/PluginsBitBrushLX.GradientBlocks.csproj" />
+    <Project Path="src/GradientGrid/PluginsBitBrushLX.GradientGrid.csproj" />
+    <Project Path="src/GradientMapping/PluginsBitBrushLX.GradientMapping.csproj" />
+    <Project Path="src/Gradient/PluginsBitBrushLX.Gradient.csproj" />
+    <Project Path="src/Grid/PluginsBitBrushLX.Grid.csproj" />
+    <Project Path="src/GridWarp/PluginsBitBrushLX.GridWarp.csproj" />
+    <Project Path="src/Jitter/PluginsBitBrushLX.Jitter.csproj" />
+    <Project Path="src/Liquify/PluginsBitBrushLX.Liquify.csproj" />
+    <Project Path="src/MakeTransparent/PluginsBitBrushLX.MakeTransparent.csproj" />
+    <Project Path="src/Monochromes/PluginsBitBrushLX.Monochromes.csproj" />
+    <Project Path="src/ObjectAlign/PluginsBitBrushLX.ObjectAlign.csproj" />
+    <Project Path="src/OutlineObject/PluginsBitBrushLX.OutlineObject.csproj" />
+    <Project Path="src/PixelatePlus/PluginsBitBrushLX.PixelatePlus.csproj" />
+    <Project Path="src/RandomEffect/PluginsBitBrushLX.RandomEffect.csproj" />
+    <Project Path="src/RandomShapeFill/PluginsBitBrushLX.RandomShapeFill.csproj" />
+    <Project Path="src/Smudge/PluginsBitBrushLX.Smudge.csproj" />
+    <Project Path="src/Splatter/PluginsBitBrushLX.Splatter.csproj" />
+    <Project Path="src/Stitch/PluginsBitBrushLX.Stitch.csproj" />
+    <Project Path="src/Trail/PluginsBitBrushLX.Trail.csproj" />
+    <Project Path="src/Twist/PluginsBitBrushLX.Twist.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Smoke/PluginsBitBrushLX.Smoke.csproj" />
+  </Folder>
+</Solution>
