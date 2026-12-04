@@ -21,7 +21,7 @@ Layers, selections, painting tools and 60+ effects with live preview, in a clean
 
 **Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin and other Debian-based systems**
 
-1. Download `bitbrushlx_0.2.1_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
+1. Download `bitbrushlx_0.2.5_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
 2. Double-click the file and choose **Install**.
 3. Open **BitBrushLX** from your applications menu.
 
@@ -29,7 +29,7 @@ Nothing else is needed: the package bundles its own .NET runtime, and any missin
 installed automatically. Prefer the terminal?
 
 ```bash
-sudo apt install ./bitbrushlx_0.2.1_amd64.deb
+sudo apt install ./bitbrushlx_0.2.5_amd64.deb
 ```
 
 To uninstall, remove it from App Center or run `sudo apt remove bitbrushlx`.
@@ -54,8 +54,8 @@ To uninstall, remove it from App Center or run `sudo apt remove bitbrushlx`.
 - Every effect has a live, full-resolution preview, and renders in the background with a cancel button
 
 **Plugin pack (bundled)**
-- 90 more effects and tools from [PluginsBitBrushLX](PluginsBitBrushLX), installed with the app: the full BoltBait
-  collection, Liquify, Smudge, Grid Warp, Twist, Splatter, Curves+, Gradient Mapping, Duotones, Drop Shadow and more
+- 106 more effects and tools from [PluginsBitBrushLX](PluginsBitBrushLX), installed with the app: the full BoltBait
+  collection, dpy's text effects (Circle, Spiral, Wave and Rotate Text, Text+, Speech Bubble), Liquify, Smudge, Grid Warp, Twist, Splatter, Curves+, Gradient Mapping, Duotones, Drop Shadow and more
 - Interactive paint-on-canvas tools with their own palette, brush ring, zoom and undo
 - Plugins use the app's own theme, controls and vector icons
 
