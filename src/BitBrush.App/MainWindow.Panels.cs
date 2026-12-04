@@ -591,6 +591,34 @@ public sealed partial class MainWindow
         };
     }
 
+    /// <summary>
+    /// Fade a horizontally scrolled strip out at whichever edge hides more content, so a clipped tab reads as
+    /// "there is more this way" instead of a word cut in half.
+    /// </summary>
+    private static void EnableEdgeFade(ScrollViewer viewer)
+    {
+        void Update()
+        {
+            double width = viewer.Bounds.Width;
+            double hiddenRight = viewer.Extent.Width - viewer.Viewport.Width - viewer.Offset.X;
+            bool left = viewer.Offset.X > 0.5, right = hiddenRight > 0.5;
+            if (width <= 0 || (!left && !right)) { viewer.OpacityMask = null; return; }
+            double fade = Math.Min(28 / width, 0.25);
+            var mask = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+            };
+            mask.GradientStops.Add(new GradientStop(left ? Colors.Transparent : Colors.Black, 0));
+            mask.GradientStops.Add(new GradientStop(Colors.Black, fade));
+            mask.GradientStops.Add(new GradientStop(Colors.Black, 1 - fade));
+            mask.GradientStops.Add(new GradientStop(right ? Colors.Transparent : Colors.Black, 1));
+            viewer.OpacityMask = mask;
+        }
+        viewer.ScrollChanged += (_, _) => Update();
+        viewer.SizeChanged += (_, _) => Update();
+    }
+
     /// <summary>Collapse/expand an inspector card from its header; collapsed cards give their space to the others.</summary>
     private void PanelHeader_Click(object? sender, RoutedEventArgs e)
     {

@@ -20,6 +20,7 @@
           <SolidColorBrush x:Key="StudioIconSoftBrush" Color="#24CFD5E3"/>
           <SolidColorBrush x:Key="StudioAccentBrush" Color="#60A5FA"/>
           <SolidColorBrush x:Key="StudioTabActive" Color="#1F222B"/>
+          <SolidColorBrush x:Key="StudioTabChip" Color="#2B2F3B"/>
           <SolidColorBrush x:Key="StudioTabInactive" Color="#15161C"/>
           <SolidColorBrush x:Key="StudioListSelected" Color="#2B3B82F6"/>
           <SolidColorBrush x:Key="StudioListHover" Color="#20232C"/>
@@ -66,6 +67,7 @@
           <SolidColorBrush x:Key="StudioIconSoftBrush" Color="#1C2B3140"/>
           <SolidColorBrush x:Key="StudioAccentBrush" Color="#2563EB"/>
           <SolidColorBrush x:Key="StudioTabActive" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="StudioTabChip" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="StudioTabInactive" Color="#F4F5F8"/>
           <SolidColorBrush x:Key="StudioListSelected" Color="#1F2563EB"/>
           <SolidColorBrush x:Key="StudioListHover" Color="#EEF1F6"/>
@@ -763,6 +765,59 @@
     <Style Selector="Border.status-chip TextBlock">
       <Setter Property="FontSize" Value="10.5"/>
       <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+    </Style>
+    <!-- Document tabs in the menu row: a recessed tray of pill tabs; the active one is a raised chip. -->
+    <Style Selector="Border.tab-tray">
+      <Setter Property="Background" Value="{DynamicResource StudioBg0}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="3"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab">
+      <Setter Property="Padding" Value="10,0,5,0"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioHover}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab.active">
+      <Setter Property="Background" Value="{DynamicResource StudioTabChip}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioText}"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioTabChip}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrong}"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab.active TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <!-- The close cross only shows on the active or hovered tab, so inactive tabs read as plain labels. -->
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab Button.tab-close">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab:pointerover Button.tab-close, StackPanel#TabStrip > Button.doc-tab.active Button.tab-close">
+      <Setter Property="Opacity" Value="0.7"/>
+    </Style>
+    <Style Selector="StackPanel#TabStrip > Button.doc-tab Button.tab-close:pointerover">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Border.tab-tray Button#NewTabButton">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="MinWidth" Value="24"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="CornerRadius" Value="6"/>
     </Style>
   </Application.Styles>
 </Application>

@@ -10,11 +10,11 @@
         Background="{DynamicResource StudioBg0}"
         Foreground="{DynamicResource StudioText}"
         WindowStartupLocation="CenterScreen">
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,*,Auto">
     <!-- Top Menu Bar -->
     <Border Grid.Row="0" Background="{DynamicResource StudioBg2}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,2">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="10,0,0,0">
           <Button x:Name="TopUndoBtn" Classes="icon-btn" ToolTip.Tip="Undo (Ctrl+Z)" Click="Undo_Click"/>
           <Button x:Name="TopRedoBtn" Classes="icon-btn" ToolTip.Tip="Redo (Ctrl+Y)" Click="Redo_Click"/>
           <Border Classes="divider-v" Height="14" Margin="6,0"/>
@@ -139,23 +139,25 @@
             <MenuItem Header="Check for _Updates..." Click="CheckForUpdates_Click"/>
           </MenuItem>
         </Menu>
-      </Grid>
-    </Border>
 
-    <!-- Document Tab Strip -->
-    <Border Grid.Row="1" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,4,8,0">
-      <Grid ColumnDefinitions="*,Auto">
-        <ScrollViewer x:Name="TabStripScroller" Grid.Column="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="TabStripContent" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
-            <StackPanel x:Name="TabStrip" Orientation="Horizontal" Spacing="2"/>
-            <Button x:Name="NewTabButton" Classes="icon-btn" Width="28" Height="28" Margin="4,0,0,2" ToolTip.Tip="New image (Ctrl+N)" Click="New_Click"/>
-          </StackPanel>
-        </ScrollViewer>
+        <!-- Document tabs share the menu row, right-aligned next to undo/redo so the menus keep breathing room.
+             They scroll with the mouse wheel when there are more than fit. -->
+        <Border Grid.Column="2" Classes="tab-tray" Margin="32,0,4,0" HorizontalAlignment="Right">
+          <DockPanel>
+            <!-- New image stays visible however far the tabs are scrolled. -->
+            <Button x:Name="NewTabButton" DockPanel.Dock="Right" Classes="icon-btn" Margin="3,0,0,0" VerticalAlignment="Center" ToolTip.Tip="New image (Ctrl+N)" Click="New_Click"/>
+            <ScrollViewer x:Name="TabStripScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+              <StackPanel x:Name="TabStripContent" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <StackPanel x:Name="TabStrip" Orientation="Horizontal" Spacing="2"/>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
       </Grid>
     </Border>
 
     <!-- Main Workspace -->
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
       <!-- Left Tool Dock -->
       <Border x:Name="ToolsPanel" Grid.Column="0" Width="52" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
         <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
@@ -343,7 +345,7 @@
     </Grid>
 
     <!-- Bottom Status Bar -->
-    <Border Grid.Row="3" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,1,0,0" Height="30">
+    <Border Grid.Row="2" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,1,0,0" Height="30">
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Border Classes="status-chip" ToolTip.Tip="Pointer position">

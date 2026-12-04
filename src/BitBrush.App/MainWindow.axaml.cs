@@ -53,6 +53,7 @@ public sealed partial class MainWindow : Window
         InitializeInspectorLayout();
         EnableWheelHorizontalScroll(OptionsBar, OptionsBarScroller);
         EnableWheelHorizontalScroll(TabStripContent, TabStripScroller);
+        EnableEdgeFade(TabStripScroller);
         LoadPlugins();
         RestoreWindowPlacement();
 
@@ -438,7 +439,7 @@ public sealed partial class MainWindow : Window
     private MenuItem EffectMenuItem(BitBrush.Imaging.IEffect effect)
     {
         var item = new MenuItem { Header = effect.Name + "..." };
-        ToolTip.SetTip(item, effect.Description);
+        if (!string.IsNullOrWhiteSpace(effect.Description)) ToolTip.SetTip(item, effect.Description);
         item.Click += async (_, _) => await ShowEffectAsync(effect);
         return item;
     }
@@ -545,9 +546,10 @@ public sealed partial class MainWindow : Window
             Text = tab.Document.Document.Name,
             FontSize = 11.5,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            MaxWidth = 180,
+            MaxWidth = 130,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        ToolTip.SetTip(title, tab.Document.Document.Name);
         var closeBtn = new Button
         {
             Classes = { "tab-close" },
@@ -596,15 +598,22 @@ public sealed partial class MainWindow : Window
                     if (row.Children[0] is Avalonia.Controls.Shapes.Ellipse dot)
                         dot.IsVisible = vm.Document.IsDirty;
                     if (row.Children[1] is TextBlock title)
+                    {
                         title.Text = vm.Document.Name;
+                        ToolTip.SetTip(title, vm.Document.Name);
+                    }
                 }
                 SetClass(b, "active", vm == _active);
+                // The tabs share the menu row, so in a narrow window the active one can be scrolled out of sight.
+                if (vm == _active) Avalonia.Threading.Dispatcher.UIThread.Post(() => b.BringIntoView(), Avalonia.Threading.DispatcherPriority.Loaded);
             }
         }
     }
 
     private void SetActiveDocument(DocumentVm vm)
     {
+        // Tools are kept per document; a document that has none yet (new or just opened) inherits the tool in use.
+        string carriedToolId = _active?.ActiveTool?.Id ?? "paintbrush";
         if (_active is not null)
         {
             _active.ViewZoom = Canvas.Zoom;
@@ -622,6 +631,15 @@ public sealed partial class MainWindow : Window
             }
         }
         _active = vm;
+        if (vm.ActiveTool is null)
+        {
+            if (!vm.Tools.TryGetValue(carriedToolId, out var carried))
+            {
+                carried = CreateTool(carriedToolId);
+                vm.Tools[carriedToolId] = carried;
+            }
+            vm.ActiveTool = carried;
+        }
         Canvas.SetDocument(vm.Document);
         if (!vm.ViewInitialized)
         {
