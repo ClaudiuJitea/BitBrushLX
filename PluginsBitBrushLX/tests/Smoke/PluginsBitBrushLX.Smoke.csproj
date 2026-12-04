@@ -7,6 +7,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The dpy text effects draw with the host's SkiaSharp, so the smoke host provides it like the app does. -->
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="2.88.9" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Update="BitBrush.Core" Private="true" />
     <Reference Update="BitBrush.Imaging" Private="true" />
     <Reference Update="BitBrush.IO" Private="true" />

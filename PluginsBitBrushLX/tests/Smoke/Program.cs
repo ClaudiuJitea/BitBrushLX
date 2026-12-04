@@ -62,6 +62,7 @@ failures += CheckAlignment(effects);
 failures += CheckSelectionAlignment(effects);
 failures += CheckSemantics(effects);
 failures += CheckBoltBait(effects);
+failures += CheckDpy(effects);
 
 if (result.Errors.Count > 0) failures += result.Errors.Count;
 if (effects.Count == 0) failures++;
@@ -602,4 +603,93 @@ static void Expect(bool condition, string message, ref int failures)
     if (condition) return;
     Console.Error.WriteLine($"  SEMANTIC FAILED: {message}");
     failures++;
+}
+
+static int CheckDpy(List<IEffect> effects)
+{
+    int failures = 0;
+    const string P = "pluginsbitbrushlx.dpy.";
+    var dpy = effects.Where(e => e.Id.StartsWith(P, StringComparison.Ordinal)).ToList();
+    Expect(dpy.Count == 16, $"dpy pack has 16 effects (found {dpy.Count})", ref failures);
+    if (dpy.Count == 0) return failures;
+
+    using var opaque = new Surface(80, 60);
+    for (int y = 0; y < 60; y++)
+        for (int x = 0; x < 80; x++)
+            opaque[x, y] = new ColorBgra((byte)(x * 3), (byte)(y * 4), (byte)(x + y), 255);
+
+    Surface Run(string id, Surface source, Action<EffectConfig>? set = null, RectI? roi = null)
+    {
+        var effect = Find(effects, P + id)!;
+        var config = new EffectConfig(effect.Properties);
+        set?.Invoke(config);
+        return EffectRenderer.Render(effect, source, config, roi);
+    }
+    static bool Same(Surface a, Surface b) => a.Pixels.AsSpan().SequenceEqual(b.Pixels.AsSpan());
+
+    // Alpha to 0 keeps the colour; Alpha to 255 brings the picture back exactly.
+    using (var cleared = Run("alphato0", opaque))
+    using (var restored = Run("alphato255", cleared))
+    {
+        Expect(cleared.Pixels.All(p => p.A == 0), "Alpha to 0 clears alpha", ref failures);
+        Expect(Same(restored, opaque), "Alpha to 255 restores the colour kept by Alpha to 0", ref failures);
+    }
+
+    // 1px Expansion grows a square by one pixel on every side and leaves opaque pixels alone.
+    using (var dot = new Surface(20, 20))
+    {
+        for (int y = 8; y < 12; y++) for (int x = 8; x < 12; x++) dot[x, y] = new ColorBgra(10, 20, 30, 255);
+        using var grown = Run("pxexpansion", dot);
+        Expect(AlphaBounds(grown) == new RectI(7, 7, 6, 6), $"1px Expansion grows 4x4 to 6x6 (got {AlphaBounds(grown)})", ref failures);
+        Expect(grown[8, 8] == dot[8, 8] && grown[7, 10] == dot[8, 10], "1px Expansion keeps opaque pixels and copies edge colours", ref failures);
+        using var full = Run("pxexpansion", opaque);
+        Expect(Same(full, opaque), "1px Expansion leaves a fully opaque image unchanged", ref failures);
+    }
+
+    // Neutral settings change nothing.
+    using (var balanced = Run("colorbalance", opaque)) Expect(Same(balanced, opaque), "Color Balance+ at zero is identity", ref failures);
+    using (var turned = Run("rotatezoom", opaque, c => c["Resampling"] = 2)) Expect(Same(turned, opaque), "Rotate / Zoom+ at 0° and 1x is identity", ref failures);
+    using (var bicubic = Run("rotatezoom", opaque))
+    {
+        int maxDiff = 0;
+        for (int i = 0; i < opaque.PixelCount; i++)
+            maxDiff = Math.Max(maxDiff, Math.Abs(bicubic.Pixels[i].R - opaque.Pixels[i].R) + Math.Abs(bicubic.Pixels[i].G - opaque.Pixels[i].G));
+        Expect(maxDiff <= 2, $"Rotate / Zoom+ bicubic at 0° and 1x is (near) identity (max diff {maxDiff})", ref failures);
+    }
+
+    // Linked perspective equals the same ratio typed twice.
+    using (var linked = Run("perspective", opaque, c => { c["Ratio1"] = 0.5; c["Ratio2"] = 3.0; c["Linked"] = true; }))
+    using (var typed = Run("perspective", opaque, c => { c["Ratio1"] = 0.5; c["Ratio2"] = 0.5; }))
+        Expect(Same(linked, typed), "Perspective: linked ratio 2 follows ratio 1", ref failures);
+
+    // Resampling never darkens edges with the colour of transparent pixels.
+    using (var island = new Surface(40, 40))
+    {
+        for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++)
+            island[x, y] = x >= 10 && x < 30 && y >= 10 && y < 30 ? new ColorBgra(255, 255, 255, 255) : new ColorBgra(0, 0, 0, 0);
+        using var rotated = Run("rotatezoom", island, c => c["Angle"] = 30.0);
+        Expect(rotated.Pixels.Where(p => p.A > 0).All(p => p.R > 250 && p.G > 250 && p.B > 250),
+            "Rotate / Zoom+ keeps white edges white over transparency", ref failures);
+    }
+
+    // Every text effect draws its default text, and inside a selection it stays inside it.
+    using (var blank = new Surface(400, 300))
+    {
+        foreach (var effect in dpy.Where(e => e.Category == "Text"))
+        {
+            var config = new EffectConfig(effect.Properties);
+            if (config.TryGet("Radius", out _)) config["Radius"] = 80;
+            if (config.TryGet("Color", out _)) config["Color"] = ColorBgra.Black;
+            if (config.TryGet("BorderColor", out _)) config["BorderColor"] = ColorBgra.Black;
+            using var drawn = EffectRenderer.Render(effect, blank, config);
+            int ink = drawn.Pixels.Count(p => p.A > 0);
+            Expect(ink > 200, $"{effect.Name} draws its default text ({ink} px)", ref failures);
+
+            var roi = new RectI(200, 150, 200, 150);
+            using var boxed = EffectRenderer.Render(effect, blank, config, roi);
+            var inkBounds = AlphaBounds(boxed);
+            Expect(inkBounds is { } b && b.X >= roi.X && b.Y >= roi.Y, $"{effect.Name} places its text in the selection (ink {inkBounds})", ref failures);
+        }
+    }
+    return failures;
 }

@@ -14,3 +14,9 @@ BoltBait (http://www.boltbait.com/pdn) for the original Paint.NET effects and th
 BitBrushLX port in `src/BoltBaitPack` reuses the effect names, algorithms and parameter ranges; the
 Windows-only GDI+/Direct2D drawing is replaced by the pack's own raster and text helpers. See
 [BOLTBAIT.md](BOLTBAIT.md).
+
+## dpy Pack
+
+dpy (http://paintnet.web.fc2.com/) for the original dpyplugins 8.1 Paint.NET effects and their settings. The
+BitBrushLX port in `src/DpyPack` reuses the effect names, algorithms and parameter ranges; GDI+ drawing is
+replaced by SkiaSharp, the text engine BitBrushLX already ships. See [DPY.md](DPY.md).

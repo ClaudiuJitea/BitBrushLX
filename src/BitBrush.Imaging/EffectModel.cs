@@ -209,6 +209,9 @@ public sealed class EffectProperty
     /// <summary>For a Color property, edit it with an inline colour wheel rather than a swatch button.</summary>
     public bool ColorWheel { get; init; }
 
+    /// <summary>For a String property, edit it in a multi-line text box where Enter starts a new line.</summary>
+    public bool Multiline { get; init; }
+
     /// <summary>This property, enabled only while <paramref name="property"/> has one of <paramref name="values"/>.</summary>
     public EffectProperty EnabledIf(string property, params object[] values) => new EffectProperty(this) { EnabledWhen = new EffectRule(property, values) };
 
@@ -226,6 +229,7 @@ public sealed class EffectProperty
         Spec = other.Spec;
         EnabledWhen = other.EnabledWhen;
         ColorWheel = other.ColorWheel;
+        Multiline = other.Multiline;
     }
 
     public static EffectProperty Int(string name, string display, int def, int min, int max, string? units = null)
@@ -247,6 +251,9 @@ public sealed class EffectProperty
         => new(name, display, EffectPropertyType.Point, new PointD(x, y)) { PointSpace = space };
     public static EffectProperty Text(string name, string display, string def = "")
         => new(name, display, EffectPropertyType.String, def);
+    /// <summary>Text that can span several lines; the value uses "\n" between lines.</summary>
+    public static EffectProperty MultilineText(string name, string display, string def = "")
+        => new(name, display, EffectPropertyType.String, def) { Multiline = true };
     /// <summary>A colour that starts as the current primary or secondary palette colour.</summary>
     public static EffectProperty PaletteColorProperty(string name, string display, PaletteColor palette)
         => new(name, display, EffectPropertyType.Color, palette == PaletteColor.Secondary ? ColorBgra.White : ColorBgra.Black) { Palette = palette };

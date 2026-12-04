@@ -6,6 +6,7 @@
     <Project Path="src/ColorAccent/PluginsBitBrushLX.ColorAccent.csproj" />
     <Project Path="src/ColorMatch/PluginsBitBrushLX.ColorMatch.csproj" />
     <Project Path="src/CurvesPlus/PluginsBitBrushLX.CurvesPlus.csproj" />
+    <Project Path="src/DpyPack/PluginsBitBrushLX.DpyPack.csproj" />
     <Project Path="src/DropShadow/PluginsBitBrushLX.DropShadow.csproj" />
     <Project Path="src/Duotones/PluginsBitBrushLX.Duotones.csproj" />
     <Project Path="src/FadeEdge/PluginsBitBrushLX.FadeEdge.csproj" />

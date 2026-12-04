@@ -1,4 +1,6 @@
-# REA managed inventory — BoltBait 612
+# REA managed inventory
+
+## BoltBait 612
 
 Produced with REA `inspect_managed_members` (managed metadata/CIL, no execution). Tokens are build-local; SHA-256 identifies each artifact. Decompiled C# of these DLLs (not kept in this repository) was used as the behavioural reference for the BitBrushLX port in `src/BoltBaitPack`.
 
@@ -43,6 +45,51 @@ Produced with REA `inspect_managed_members` (managed metadata/CIL, no execution)
 | Transparency.dll | Transparency | 6.0.8407.22532 | 214 | 751 | `81db05170aadcdcdc4d9c8b3ab9155be25fdd6ddcf976073c64bcde626e6a3f1` | `ev_a37f5289e7ae493bdd1d7d0afde880bfeb9369e4f541cc84ac5cbccd97609dae` |
 | VignettePlus.dll | VignettePlus | 6.0.8407.22549 | 6 | 22 | `4740926c9914d22cad3aef0ee0b251d3ab1232098d65952cda1ab9e0b2dc97fc` | `ev_2a0411eb9667f64f91b510340ab936227b517b7b51b1886b7cf7ec7725c15008` |
 
-## Port mapping
+### Port mapping
 
 See [BOLTBAIT.md](BOLTBAIT.md) for the effect list, shared host UI, and deliberate adaptations (layer/clipboard inputs, text face, classic-effect transcriptions).
+
+## dpyplugins 8.1
+
+The 18 original `dpyplugins 8.1` DLLs (ported in `src/DpyPack`) were inspected with REA's managed static provider
+(`inspect_managed_artifact`; `inspect_managed_members` is available for method/IL anchors). All are
+PE32 / CIL (`il-only`, AnyCPU), runtime metadata v2.0.50727, and reference `PaintDotNet.*` 3.510.
+No assembly was loaded or executed during inspection.
+
+| DLL | Assembly version | MVID | SHA-256 | Embedded icon resource |
+|---|---|---|---|---|
+| `AA's_Assistant.dll` | 1.1.4329.33034 | `aac80b04-65d1-4c31-bee5-ff06c01d8c56` | `83fd9e3435e502b9cc77dc97b3f9018be08c0b03e3bef9653c6bdddf6756f8cb` | `AAs_AssistantEffect.aasassistant.png` |
+| `Alpha_to_0.dll` | 1.0.4452.22746 | `cbf70618-b2ad-4e5b-b34c-c58f66bd11eb` | `6b61747cc2010af22da6bf73c6c17b812a08349df937b15f7f2f8469a0dbe916` | `Alpha_to_0Effect.Alpha_to_0.png` |
+| `Alpha_to_255.dll` | 1.0.4452.22782 | `38cbf7c1-57ab-4fef-b41e-edc310a100f6` | `27da4b0b44039874c76153339e817663d43f9c3978a9347494bd4f796ca6ce73` | `Alpha_to_255Effect.Alpha_to_255.png` |
+| `BlackandAlpha+.dll` | 1.2.4329.272 | `b4225c55-8b9d-4d74-97a3-563eb83342ab` | `bc01a1205ec76406fc170d5a7834958fd4704bd6c96379d1a340370b4208867c` | `BlackandAlphaEffect.blackalpha.png` |
+| `CircleText.dll` | 1.4.4415.32488 | `291b0b14-c796-4fce-ac64-67aa49e546a3` | `3c07ec94bfb522e72ad20edf0237c14cac108fbfd10cc8fdb5682a6d7b4c2fd5` | `CircleTextEffect.Circle Text.png` |
+| `Metallize.dll` | 1.2.4415.32969 | `bb7cc5bd-655d-4e65-bf6e-cff9fd552caf` | `b381ff5741bf3b6412657385dfb87c047c75f6bb67473eb2922432365f9ae775` | `MetallizeEffect.metal.png` |
+| `MultiThreshold.dll` | 1.1.4330.38982 | `700035c6-93a9-4076-928f-f25e62d6f021` | `bc43e184fb3f9b4709283972963342b987010a46b1e073e36ef522d0c3ed043e` | `MultiThresholdEffect.multithreshold.png` |
+| `Perspective.dll` | 2.1.4415.36116 | `8254bcde-0064-4877-a673-b88b143e05cb` | `0d4277bd5620327183673f5327fa5f38f514a323b967fdf1d231f9c5f60644d6` | `PerspectiveEffect.perspective.png` |
+| `RotateText.dll` | 1.1.4415.32628 | `f156ef39-4212-48e5-a47d-226997e5c514` | `b42bb9441eaaca2076ed25a3405fa0c79382db4084683ae81714f0e2bd6b8c97` | `RotateTextEffect.Rotate Text.png` |
+| `RotateTextSUI.dll` | 1.1.4415.32713 | `7859a516-8561-4652-8e61-6677d591cf66` | `437bd9ce0ad3b619b0ee4f5e6e1fc60ce3760470641d1f970cc421540d00185d` | `RotateTextSUIEffect.Rotate Text.png` |
+| `Rotate_Zoom+.dll` | 1.11.5237.17779 | `8c792c9e-d5c6-4052-830f-ff161918cef2` | `1e629b490ff38310bf1539d555254219445d704478a9957b96a8d5822687260a` | `Rotate_ZoomEffect.rotatezoom+2.png` |
+| `SpeechBubble.dll` | 2.1.4445.42029 | `a35c180d-3125-49cb-a1aa-bc50366d8f70` | `d1486033934139d592b0c632bba89f78103fee8a3aca1e31bc19f77b2087faef` | `SpeechBubbleEffect.speechbubble.png` |
+| `SpiralText.dll` | 1.4.4415.32775 | `28847cfe-5a3c-44ea-a82b-c0042a01385a` | `179ea3fa3f17017af83e566f4c4a37953bf8870b50e196a2972801391a518cf8` | `SpiralTextEffect.Spiral Text.png` |
+| `Textplus.dll` | 1.0.0.0 | `1e7171fe-dad4-4676-8058-74da85eef8a7` | `c6c14f871b49a9405a7bdd0ed01f810ff76077714cac0d51fa6ca605af7d0e10` | `TextPlusEx.EffectPluginIcon.png` |
+| `WaveText.dll` | 1.2.4415.32811 | `dc69f31f-c1d0-43fc-886f-f98ac0a60924` | `3390f8cb854c8aefcdf48cd52fa2eeb58c2eea2b42434fd98599099c04ac95fb` | `WaveTextEffect.Wave Text.png` |
+| `WaveTextSUI.dll` | 1.2.4415.33440 | `758cd335-24dc-409f-940d-2836030975f0` | `a0110fe30438513eaf4b7a386aa73dc913e59b91920c5fde1880070cea5613e9` | `WaveTextSUIEffect.Wave Text.png` |
+| `dpyColorBalance.dll` | 1.1.4330.37850 | `7ba7307a-31fe-46b4-8662-c14189051ebc` | `8813ca9dd380cb60ac07d7ad8500e95a29dc1e0e5706926e14d0425fb3252b58` | `dpyColorBalanceEffect.colorbalance+.png` |
+| `pxEexpansion.dll` | 1.0.4437.36287 | `d6c71c35-f85a-42c6-bcd0-72132f9075b0` | `92a6464fcc54f3589c759ec1a7baeb0b0b0d3758f570c48b51aaa264a7923366` | `pxEexpansionEffect.expansion.png` |
+
+### Supporting observations
+
+* **Effect category attribute.** Only `BlackandAlpha+.dll` and `dpyColorBalance.dll` carry
+  `PaintDotNet.Effects.EffectCategoryAttribute`; the blob decodes to
+  `EffectCategory.Adjustment` (`1`). All other DLLs are ordinary effects. The port sets
+  `IsAdjustment => true` on exactly those two, which appear in the Adjustments menu.
+* **Display names.** The `PluginSupportInfo` display names are `AA's_Assistant`, `Alpha_to_0`,
+  `Alpha_to_255`, `BlackandAlpha+`, `CircleText`, `Metallize`, `MultiThreshold`, `Perspective`,
+  `RotateText`, `RotateTextSUI`, `Rotate_Zoom+`, `SpeechBubble`, `SpiralText`, `TextPlus`, `WaveText`,
+  `WaveTextSUI`, `dpyColorBalance`, `pxEexpansion`. The in-effect `StaticName` strings differ for a few
+  (`Black and Alpha+`, `Multi-Threshold`, `Rotate/Zoom+`, `Speech bubble`, `Color Balance+`,
+  `1px Expansion`). The port uses the in-effect names, written as words in the host's style; see
+  [DPY.md](DPY.md#effects) for the mapping.
+* **Icons.** The embedded PNGs are listed above for provenance. The BitBrushLX `IEffect` contract has
+  no icon member, so the port deliberately relies on the host's themed menus and vector icon
+  language, as documented in [DPY.md](DPY.md#host-adaptation).

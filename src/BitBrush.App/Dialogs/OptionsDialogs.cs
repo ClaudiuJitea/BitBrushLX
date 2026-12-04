@@ -577,7 +577,18 @@ public sealed class EffectDialog : Window
             case EffectPropertyType.String:
             {
                 var tb = new TextBox { Text = _config.GetString(p.Name), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
-                tb.TextChanged += (_, _) => { _config[p.Name] = tb.Text ?? string.Empty; SchedulePreview(); };
+                if (p.Multiline)
+                {
+                    // Enter starts a new line here instead of pressing the default OK button.
+                    tb.AcceptsReturn = true;
+                    tb.TextWrapping = TextWrapping.Wrap;
+                    tb.MinHeight = 66;
+                    tb.MaxHeight = 140;
+                    tb.Height = double.NaN;
+                    tb.VerticalContentAlignment = VerticalAlignment.Top;
+                    ScrollViewer.SetVerticalScrollBarVisibility(tb, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+                }
+                tb.TextChanged += (_, _) => { _config[p.Name] = (tb.Text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n'); SchedulePreview(); };
                 editor = tb;
                 break;
             }

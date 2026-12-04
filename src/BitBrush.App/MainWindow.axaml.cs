@@ -399,7 +399,7 @@ public sealed partial class MainWindow : Window
             EffectsMenu.Items.Add(repeat);
             EffectsMenu.Items.Add(new Separator());
         }
-        var categoryOrder = new[] { "Artistic", "Blurs", "Color", "Distort", "Tools", "Noise", "Object", "Photo", "Render", "Stylize", "Effects" };
+        var categoryOrder = new[] { "Artistic", "Blurs", "Color", "Distort", "Tools", "Noise", "Object", "Photo", "Render", "Stylize", "Text", "Effects" };
         foreach (var category in categoryOrder)
         {
             var items = EffectRegistry.Effects.Where(e => string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Name).ToList();
@@ -447,7 +447,7 @@ public sealed partial class MainWindow : Window
         // Color
         new (string?, string[])[]
         {
-            (null, new[] { "Hue / Saturation", "Hue / Saturation+", "Color Balance", "Temperature / Tint", "Color Match", "Color Accent", "Gradient Mapping" }),
+            (null, new[] { "Hue / Saturation", "Hue / Saturation+", "Color Balance", "Color Balance+", "Temperature / Tint", "Color Match", "Color Accent", "Gradient Mapping" }),
         },
         // Black and white, monochrome, duotone
         new (string?, string[])[]
@@ -459,7 +459,7 @@ public sealed partial class MainWindow : Window
         // Invert, posterize, transparency, repair
         new (string?, string[])[]
         {
-            (null, new[] { "Invert Colors", "Invert Alpha", "Posterize", "Transparency", "Make Color Transparent", "Red Eye Removal" }),
+            (null, new[] { "Invert Colors", "Invert Alpha", "Posterize", "Transparency", "Black and Alpha+", "Make Color Transparent", "Red Eye Removal" }),
         },
     };
 

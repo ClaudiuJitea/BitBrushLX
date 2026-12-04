@@ -1,15 +1,17 @@
 # PluginsBitBrushLX
 
-A collection of 31 effect, adjustment and tool plugins for [BitBrushLX](https://github.com/ClaudiuJitea/BitBrushLX),
+A collection of 32 effect, adjustment and tool plugins for [BitBrushLX](https://github.com/ClaudiuJitea/BitBrushLX),
 the Linux image editor. Each plugin has its C# source code in `src/` and a ready-to-use binary in `dist/`.
-The pack includes the full **BoltBait** collection (47 effects plus its 61 custom shapes, drawn by a Shapes effect) alongside the original 42 effects.
+The pack includes the full **BoltBait** collection (47 effects plus its 61 custom shapes, drawn by a Shapes effect) and
+**dpy**'s dpyplugins 8.1 (16 effects, including six text effects) alongside the original 42 effects.
 
 ## Requirements
 
-* A BitBrushLX build **newer than 0.2.1** for this build of the pack: it uses the settings rules and colour
-  wheels (`EnabledIf`, `DisabledIf`, `AsColorWheel`), which 0.2.1 cannot load. BitBrushLX ships the pack
-  preinstalled; the 0.2.1 and 0.2.0 packs match those releases. The plugins use the extended plugin API: gradient, curve, file and button properties,
-  palette colours, the clipboard, selection-edge effects and interactive tools.
+* BitBrushLX **0.2.5** or newer for this build of the pack: the dpy text effects use multi-line text
+  settings, which earlier versions cannot load. BitBrushLX ships the pack preinstalled; the 0.2.1 and 0.2.0
+  packs match those releases. The plugins use the extended plugin API: settings rules and colour wheels,
+  gradient, curve, file and button properties, palette colours, the clipboard, selection-edge effects and
+  interactive tools.
 * To build from source: the .NET 10 SDK.
 
 ## Install the prebuilt plugins
@@ -38,6 +40,7 @@ cp dist/PluginsBitBrushLX.DropShadow.dll ~/.local/share/BitBrushLX/Effects/
 | ColorAccent | Color Accent | Color | [src/ColorAccent](src/ColorAccent) | `dist/PluginsBitBrushLX.ColorAccent.dll` |
 | ColorMatch | Color Match | Color | [src/ColorMatch](src/ColorMatch) | `dist/PluginsBitBrushLX.ColorMatch.dll` |
 | CurvesPlus | Curves+ | Color | [src/CurvesPlus](src/CurvesPlus) | `dist/PluginsBitBrushLX.CurvesPlus.dll` |
+| dpy Pack | 1px Expansion, AA's Assistant, Alpha to 0, Alpha to 255, Black and Alpha+, Circle Text, Color Balance+, Metallize, Multi-Threshold, Perspective, Rotate / Zoom+, Rotate Text, Speech Bubble, Spiral Text, Text+, Wave Text | Object, Adjustments, Color, Distort, Text | [src/DpyPack](src/DpyPack) | `dist/PluginsBitBrushLX.DpyPack.dll` |
 | DropShadow | Drop Shadow | Object | [src/DropShadow](src/DropShadow) | `dist/PluginsBitBrushLX.DropShadow.dll` |
 | Duotones | Duotone Light, Duotone Ink on Paper, Duotone Recolor | Color | [src/Duotones](src/Duotones) | `dist/PluginsBitBrushLX.Duotones.dll` |
 | FadeEdge | Fade Edge | Photo | [src/FadeEdge](src/FadeEdge) | `dist/PluginsBitBrushLX.FadeEdge.dll` |
@@ -64,8 +67,8 @@ cp dist/PluginsBitBrushLX.DropShadow.dll ~/.local/share/BitBrushLX/Effects/
 | Trail | Trail | Object | [src/Trail](src/Trail) | `dist/PluginsBitBrushLX.Trail.dll` |
 | Twist | Twist | Tools | [src/Twist](src/Twist) | `dist/PluginsBitBrushLX.Twist.dll` |
 
-90 effects in 31 plugins. The BoltBait port notes, including the deliberate host adaptations, are in
-[BOLTBAIT.md](BOLTBAIT.md); the REA managed inventory of the original DLLs is in
+106 effects in 32 plugins. The port notes, including the deliberate host adaptations, are in
+[BOLTBAIT.md](BOLTBAIT.md) and [DPY.md](DPY.md); the REA managed inventory of the original DLLs is in
 [REA-INVENTORY.md](REA-INVENTORY.md).
 
 ## Build from source
@@ -77,7 +80,7 @@ cp dist/PluginsBitBrushLX.DropShadow.dll ~/.local/share/BitBrushLX/Effects/
 This builds the solution in Release, refreshes `dist/` with the plugin DLLs, and runs the smoke test
 (`tests/Smoke`). The smoke test loads the DLLs through BitBrushLX's own plugin loader and renders every effect
 with its defaults and with each property at its limits. It also checks the Object Align results, on the whole
-layer and inside a selection.
+layer and inside a selection, and the behaviour of the BoltBait and dpy ports.
 
 The plugins compile against the BitBrushLX contract assemblies in `lib/`. After changing the BitBrushLX plugin API,
 build BitBrushLX in Release and refresh them:
@@ -92,8 +95,10 @@ build BitBrushLX in Release and refresh them:
 |---|---|
 | `src/<Plugin>/` | Source code of one plugin; builds `PluginsBitBrushLX.<Plugin>.dll` |
 | `src/BoltBaitPack/` | BoltBait effect pack; 48 effects sharing one assembly, with the 61 BoltBait shapes embedded from `Shapes/` |
+| `src/DpyPack/` | dpy effect pack; 16 effects sharing one assembly, text drawn with the host's SkiaSharp |
 | `BOLTBAIT.md` | Port notes and per-effect deviations for the BoltBait pack |
-| `REA-INVENTORY.md` | REA managed inventory of the 38 BoltBait DLLs (assemblies, versions, hashes, evidence ids) |
+| `DPY.md` | Port notes, fixes and deviations for the dpy pack |
+| `REA-INVENTORY.md` | REA managed inventory of the 38 BoltBait and 18 dpy DLLs (assemblies, versions, hashes) |
 | `shared/Compat/` | Pixel maths, blend modes and the paint-tool session shared by several plugins |
 | `shared/Kernels/` | Disk kernels and colour helpers shared by the photo and blur plugins |
 | `dist/` | Prebuilt plugin binaries |

@@ -28,7 +28,7 @@ mkdir -p "$STAGE/opt/$PKG/Effects" "$STAGE/usr/share/doc/$PKG/plugins"
 for dll in "$ROOT"/PluginsBitBrushLX/dist/PluginsBitBrushLX.*.dll; do
   [ -e "$dll" ] && install -m 644 "$dll" "$STAGE/opt/$PKG/Effects/"
 done
-for doc in LICENSE CREDITS.md README.md BOLTBAIT.md; do
+for doc in LICENSE CREDITS.md README.md BOLTBAIT.md DPY.md; do
   [ -e "$ROOT/PluginsBitBrushLX/$doc" ] && install -m 644 "$ROOT/PluginsBitBrushLX/$doc" "$STAGE/usr/share/doc/$PKG/plugins/"
 done
 
