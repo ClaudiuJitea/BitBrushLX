@@ -26,7 +26,7 @@ Ordered core → advanced. Each row names the code that carries it.
 | Selection mask with the five combine modes | `src/BitBrush.Core/SelectionMask.cs` (19983 B) |
 | Resampling with 7 algorithms | `src/BitBrush.Core/Resampler.cs` (11506 B), `ResamplingAlgorithm` in `BlendModes.cs` |
 | Colour quantisation: median cut over a 5-bit histogram, Floyd–Steinberg error diffusion, integer-only | `src/BitBrush.Core/Quantizer.cs` (13756 B, 439 lines), ADR-0016 |
-| Effects: 64 effect classes across 10 categories with a typed, auto-generated property dialog, full-resolution live preview on the canvas and in a composited thumbnail, off-thread cancellable render, and one history step per apply (the preview result is reused, not re-rendered) | `src/BitBrush.Imaging/` (~112 KB, 5 files), `EffectDialog`, `MainWindow.Effects.cs` |
+| Effects: 64 effect classes across 10 categories with a typed, auto-generated property dialog, full-resolution live preview on the canvas, a compact Paint.NET-style settings column (angle dial, click-to-place point picker, per-setting reset), dedicated Curves (Luminosity/RGB, free control points) and Levels (input/output histograms, per-channel points) editors, off-thread cancellable render, and one history step per apply (the preview result is reused, not re-rendered) | `src/BitBrush.Imaging/` (~112 KB, 5 files), `EffectDialog`, `MainWindow.Effects.cs` |
 | 14 adjustments on the Adjustments menu, 50 effects on the Effects menu, split by `IsAdjustment` (ADR-0012) | `EffectRegistry`, `docs/design/decisions.md:144` |
 | Undo/redo: LZ4-compressed rectangle patches, full-layer snapshots, whole-document captures, bounded stack with jump-to-step, disk spill to `~/.cache/BitBrushLX/history` and reload on undo/redo | `src/BitBrush.History/`, ADR-0009 |
 | 19 tools over a UI-agnostic `PointerInput`; brush, gradient (7 types × 3 repeat modes) and 16 shape families | `src/BitBrush.Tools/` |
@@ -49,7 +49,6 @@ The capability exists and works, but narrower than planned. Nothing here is brok
 | 13 | Saving at a chosen bit depth | `SaveBitDepth` (`FileType.cs:5–11`) and `SaveOptions.BitDepth` (`FileType.cs:13–19`) are declared and read | The plumbing collapses to a single boolean, so the full ladder (8/16/32-bit per channel, and per-format narrowing) is not expressible | Large |
 | 16 | ICO / CUR writing | ICO is registered and read/written through Skia (`SkiaFileTypes.cs`) | A saved icon holds a single image; multi-size icons are not yet written | Small |
 | — | GIF writing | Single-frame LZW writer with an adaptive 256-colour palette and dithering | No multi-frame animation, no Graphic Control Extension (so partial transparency flattens to black), no local colour table, no interlacing; `GifFileType.Write` accepts `SaveOptions` and ignores them. All four are recorded as limitations in ADR-0016 | Medium |
-| 11 | Curves and Levels | Both are present and preview live. Curves has an interactive transfer-curve graph with an input luminosity histogram (`Controls/CurveEditor.cs`) | Curves exposes five control points at fixed input levels; points cannot yet be added or removed anywhere. Levels still uses the shared generic dialog with no histogram (ADR-0005) | Medium |
 | 14 | DDS writing | Managed DDS codec writes uncompressed BGRA32 | No BC1–BC7 block compression, which is what the format is for | Large |
 
 ## 3. Missing

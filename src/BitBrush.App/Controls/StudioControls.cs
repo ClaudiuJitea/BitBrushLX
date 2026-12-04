@@ -263,3 +263,214 @@ public sealed class StudioTrackSlider : Control
         Value = Math.Clamp(raw, Minimum, Maximum);
     }
 }
+
+/// <summary>
+/// Round angle chooser: a dial with a needle. 0° points right and angles grow counter-clockwise; the value
+/// stays within the property's range ([-180, 180] or [0, 360]). Shift snaps to 15° steps.
+/// </summary>
+public sealed class StudioAngleDial : Control
+{
+    private static readonly IBrush Needle = new SolidColorBrush(Color.FromRgb(59, 130, 246));
+    private double _value;
+    private bool _dragging;
+
+    public StudioAngleDial(double value, double minimum, double maximum)
+    {
+        Minimum = minimum;
+        Maximum = maximum;
+        _value = Math.Clamp(value, minimum, maximum);
+        Width = 44;
+        Height = 44;
+        Cursor = new Cursor(StandardCursorType.Hand);
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
+
+    public double Minimum { get; }
+    public double Maximum { get; }
+
+    public double Value
+    {
+        get => _value;
+        set
+        {
+            double clamped = Math.Clamp(value, Minimum, Maximum);
+            if (Math.Abs(_value - clamped) < 1e-6) return;
+            _value = clamped;
+            InvalidateVisual();
+            ValueChanged?.Invoke(_value);
+        }
+    }
+
+    public event Action<double>? ValueChanged;
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        bool light = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light;
+        var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
+        double r = Math.Min(Bounds.Width, Bounds.Height) / 2 - 1.5;
+        var face = new SolidColorBrush(light ? Color.FromRgb(236, 239, 245) : Color.FromRgb(34, 38, 50));
+        var rim = new Pen(new SolidColorBrush(light ? Color.FromRgb(190, 196, 210) : Color.FromRgb(70, 76, 94)), 1);
+        context.DrawEllipse(face, rim, center, r, r);
+        // Quarter ticks.
+        for (int i = 0; i < 4; i++)
+        {
+            double a = i * Math.PI / 2;
+            var outer = new Point(center.X + Math.Cos(a) * r, center.Y - Math.Sin(a) * r);
+            var inner = new Point(center.X + Math.Cos(a) * (r - 4), center.Y - Math.Sin(a) * (r - 4));
+            context.DrawLine(rim, inner, outer);
+        }
+        double rad = _value * Math.PI / 180;
+        var tip = new Point(center.X + Math.Cos(rad) * (r - 3), center.Y - Math.Sin(rad) * (r - 3));
+        context.DrawLine(new Pen(Needle, 2, lineCap: PenLineCap.Round), center, tip);
+        context.DrawEllipse(Needle, null, center, 2.5, 2.5);
+        context.DrawEllipse(Brushes.White, new Pen(Needle, 1.5), tip, 3, 3);
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _dragging = true;
+        e.Pointer.Capture(this);
+        SetFrom(e);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_dragging) return;
+        SetFrom(e);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_dragging) return;
+        _dragging = false;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        Value += e.Delta.Y >= 0 ? 1 : -1;
+        e.Handled = true;
+    }
+
+    private void SetFrom(PointerEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+        double dx = pos.X - Bounds.Width / 2, dy = Bounds.Height / 2 - pos.Y;
+        if (dx * dx + dy * dy < 4) return;
+        double deg = Math.Atan2(dy, dx) * 180 / Math.PI; // -180..180
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) deg = Math.Round(deg / 15) * 15;
+        else deg = Math.Round(deg);
+        // Bring the angle into the property's range: try the equivalent turns before clamping.
+        foreach (double candidate in new[] { deg, deg + 360, deg - 360 })
+        {
+            if (candidate >= Minimum && candidate <= Maximum) { Value = candidate; return; }
+        }
+        Value = deg;
+    }
+}
+
+/// <summary>
+/// Click-to-place picker for a point effect property: a small copy of the image with a crosshair at the
+/// point. Coordinates are reported in 0..1 image fractions; the caller maps them to the property's space.
+/// </summary>
+public sealed class StudioPanPicker : Control
+{
+    private static readonly IPen CrossDark = new Pen(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), 3);
+    private static readonly IPen CrossLight = new Pen(Brushes.White, 1.2);
+    private Avalonia.Media.Imaging.Bitmap? _image;
+    private double _x = 0.5, _y = 0.5;
+    private bool _dragging;
+
+    public StudioPanPicker()
+    {
+        Height = 120;
+        Cursor = new Cursor(StandardCursorType.Cross);
+        ClipToBounds = true;
+    }
+
+    public Avalonia.Media.Imaging.Bitmap? Image
+    {
+        get => _image;
+        set { _image = value; InvalidateVisual(); }
+    }
+
+    /// <summary>The point as fractions of the image; values outside 0..1 are drawn at the edge.</summary>
+    public (double X, double Y) Fraction
+    {
+        get => (_x, _y);
+        set { _x = value.X; _y = value.Y; InvalidateVisual(); }
+    }
+
+    public event Action<double, double>? FractionChanged;
+
+    private Rect ImageRect()
+    {
+        double iw = _image?.Size.Width ?? 4, ih = _image?.Size.Height ?? 3;
+        double scale = Math.Min(Bounds.Width / iw, Bounds.Height / ih);
+        double w = iw * scale, h = ih * scale;
+        return new Rect((Bounds.Width - w) / 2, (Bounds.Height - h) / 2, w, h);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        var rect = ImageRect();
+        if (_image is not null) context.DrawImage(_image, new Rect(_image.Size), rect);
+        else context.DrawRectangle(new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)), null, rect);
+        context.DrawRectangle(null, new Pen(new SolidColorBrush(Color.FromArgb(90, 128, 128, 128)), 1), rect);
+        double px = rect.X + Math.Clamp(_x, 0, 1) * rect.Width, py = rect.Y + Math.Clamp(_y, 0, 1) * rect.Height;
+        foreach (var pen in new[] { CrossDark, CrossLight })
+        {
+            context.DrawLine(pen, new Point(px - 8, py), new Point(px - 3, py));
+            context.DrawLine(pen, new Point(px + 3, py), new Point(px + 8, py));
+            context.DrawLine(pen, new Point(px, py - 8), new Point(px, py - 3));
+            context.DrawLine(pen, new Point(px, py + 3), new Point(px, py + 8));
+        }
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _dragging = true;
+        e.Pointer.Capture(this);
+        SetFrom(e);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_dragging) return;
+        SetFrom(e);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_dragging) return;
+        _dragging = false;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    private void SetFrom(PointerEventArgs e)
+    {
+        var rect = ImageRect();
+        var pos = e.GetPosition(this);
+        _x = Math.Clamp((pos.X - rect.X) / Math.Max(1, rect.Width), 0, 1);
+        _y = Math.Clamp((pos.Y - rect.Y) / Math.Max(1, rect.Height), 0, 1);
+        InvalidateVisual();
+        FractionChanged?.Invoke(_x, _y);
+    }
+}

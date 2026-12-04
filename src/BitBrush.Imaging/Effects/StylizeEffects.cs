@@ -7,7 +7,7 @@ public sealed class PixelateEffect : EffectBase
     public PixelateEffect()
     {
         Add(EffectProperty.Int("CellSize", "Cell size", 2, 1, 256, "pixels"));
-        Add(EffectProperty.Point("Anchor", "Anchor", 0, 0));
+        Add(EffectProperty.Point("Anchor", "Anchor", 0, 0, PointSpace.Free));
         Add(EffectProperty.Enum("ScaleDownMode", "Scale Down", 0, "Average", "Median", "Dominant"));
         Add(EffectProperty.Enum("ScaleUpMode", "Scale Up", 0, "Nearest", "Bilinear"));
     }

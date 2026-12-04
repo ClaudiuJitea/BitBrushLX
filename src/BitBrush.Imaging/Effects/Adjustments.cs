@@ -352,96 +352,137 @@ public sealed class AutoLevelEffect : EffectBase
     }
 }
 
+/// <summary>
+/// Levels as in Paint.NET: per-channel input black and white points, output black and white points and a
+/// midtone gamma. The points are colours (one byte per channel, alpha unused) and the gamma is one value
+/// per channel, so each of red, green and blue can be levelled on its own.
+/// </summary>
 public sealed class LevelsEffect : EffectBase
 {
     public LevelsEffect()
     {
-        Add(EffectProperty.Int("InputBlack", "Input black", 0, 0, 255));
-        Add(EffectProperty.Int("InputWhite", "Input white", 255, 0, 255));
-        Add(EffectProperty.Double("Gamma", "Gamma", 1.0, 0.1, 10.0, 0.01));
-        Add(EffectProperty.Int("OutputBlack", "Output black", 0, 0, 255));
-        Add(EffectProperty.Int("OutputWhite", "Output white", 255, 0, 255));
+        Add(EffectProperty.Color("InputBlack", "Input black", ColorBgra.Black));
+        Add(EffectProperty.Color("InputWhite", "Input white", ColorBgra.White));
+        Add(EffectProperty.Color("OutputBlack", "Output black", ColorBgra.Black));
+        Add(EffectProperty.Color("OutputWhite", "Output white", ColorBgra.White));
+        Add(EffectProperty.Double("GammaRed", "Red gamma", 1.0, 0.1, 10.0, 0.01));
+        Add(EffectProperty.Double("GammaGreen", "Green gamma", 1.0, 0.1, 10.0, 0.01));
+        Add(EffectProperty.Double("GammaBlue", "Blue gamma", 1.0, 0.1, 10.0, 0.01));
     }
 
     public override string Id => "levels";
     public override string Name => "Levels";
     public override string Category => "Adjustments";
-    public override string Description => "Remaps the tonal range: sets the input black and white points, the midtone gamma and the output range.";
+    public override string Description => "Remaps the tonal range: sets the input black and white points, the midtone gamma and the output range, for all channels or one at a time.";
     public override bool IsAdjustment => true;
+
+    /// <summary>Channel order used by the Levels tables and gamma names: red, green, blue.</summary>
+    public static readonly string[] GammaNames = { "GammaRed", "GammaGreen", "GammaBlue" };
+
+    /// <summary>A channel of a colour by Levels index (0 red, 1 green, 2 blue).</summary>
+    public static byte Channel(ColorBgra c, int channel) => channel switch { 0 => c.R, 1 => c.G, _ => c.B };
+
+    /// <summary>The colour with one channel (0 red, 1 green, 2 blue) replaced.</summary>
+    public static ColorBgra WithChannel(ColorBgra c, int channel, byte value) => channel switch
+    {
+        0 => new ColorBgra(c.B, c.G, value, c.A),
+        1 => new ColorBgra(c.B, value, c.R, c.A),
+        _ => new ColorBgra(value, c.G, c.R, c.A),
+    };
+
+    /// <summary>The transfer table of one channel.</summary>
+    public static byte[] Table(int inBlack, int inWhite, double gamma, int outBlack, int outWhite)
+    {
+        var lut = new byte[256];
+        for (int i = 0; i < 256; i++) lut[i] = ByteMath.Clamp(Apply(i, inBlack, inWhite, gamma, outBlack, outWhite));
+        return lut;
+    }
+
+    /// <summary>One level through the mapping, unrounded.</summary>
+    public static double Apply(double level, int inBlack, int inWhite, double gamma, int outBlack, int outWhite)
+    {
+        double v = (level - inBlack) / (double)Math.Max(1, inWhite - inBlack);
+        v = Math.Clamp(v, 0, 1);
+        v = Math.Pow(v, 1.0 / Math.Max(0.01, gamma));
+        return outBlack + v * (outWhite - outBlack);
+    }
+
+    /// <summary>Red, green and blue tables for a config.</summary>
+    public static byte[][] Tables(EffectConfig config)
+    {
+        var inB = config.GetColor("InputBlack"); var inW = config.GetColor("InputWhite");
+        var outB = config.GetColor("OutputBlack"); var outW = config.GetColor("OutputWhite");
+        return Enumerable.Range(0, 3).Select(ch => Table(Channel(inB, ch), Channel(inW, ch), config.GetDouble(GammaNames[ch]),
+            Channel(outB, ch), Channel(outW, ch))).ToArray();
+    }
 
     public override void Render(EffectRenderRequest r)
     {
-        int inB = r.Config.GetInt("InputBlack");
-        int inW = r.Config.GetInt("InputWhite");
-        double gamma = r.Config.GetDouble("Gamma");
-        int outB = r.Config.GetInt("OutputBlack");
-        int outW = r.Config.GetInt("OutputWhite");
-        var lut = new byte[256];
-        for (int i = 0; i < 256; i++)
-        {
-            double v = (i - inB) / (double)Math.Max(1, inW - inB);
-            v = Math.Clamp(v, 0, 1);
-            v = Math.Pow(v, 1.0 / Math.Max(0.01, gamma));
-            lut[i] = ByteMath.Clamp(outB + v * (outW - outB));
-        }
-        MapPixels(r, (c, _, _) => new ColorBgra(lut[c.B], lut[c.G], lut[c.R], c.A));
+        var t = Tables(r.Config);
+        MapPixels(r, (c, _, _) => new ColorBgra(t[2][c.B], t[1][c.G], t[0][c.R], c.A));
     }
 }
 
 /// <summary>
-/// Five control points are exposed as dialog-friendly properties.
+/// Curves as in Paint.NET: a Luminosity curve, or separate red, green and blue curves, each through any
+/// number of control points joined by a spline.
 /// </summary>
 public sealed class CurvesEffect : EffectBase
 {
+    public const int ModeLuminosity = 0;
+    public const int ModeRgb = 1;
+
     public CurvesEffect()
     {
-        Add(EffectProperty.Double("Shadows", "Shadows", 0, 0, 255, 1));
-        Add(EffectProperty.Double("MidLow", "Mid-low", 64, 0, 255, 1));
-        Add(EffectProperty.Double("Mid", "Mid", 128, 0, 255, 1));
-        Add(EffectProperty.Double("MidHigh", "Mid-high", 192, 0, 255, 1));
-        Add(EffectProperty.Double("Highlights", "Highlights", 255, 0, 255, 1));
+        Add(EffectProperty.CurveSet("Curves", "Curves",
+            new EffectCurveSet(ModeLuminosity, CurveMath.Spline, 0, 0, new[] { EffectCurveSet.Identity() }),
+            Spec));
     }
+
+    private static ColorBgra Rgb(byte r, byte g, byte b) => new(b, g, r, 255);
+
+    /// <summary>The two transfer maps of Paint.NET's Curves; no presets, draw modes or advanced channels.</summary>
+    public static readonly EffectCurveSetSpec Spec = new(
+        new[]
+        {
+            new EffectCurveMode("Luminosity", new[] { new EffectCurveChannel("Luminosity", Rgb(0, 0, 0)) }),
+            new EffectCurveMode("RGB", new[]
+            {
+                new EffectCurveChannel("Red", Rgb(255, 0, 0)),
+                new EffectCurveChannel("Green", Rgb(0, 128, 0)),
+                new EffectCurveChannel("Blue", Rgb(0, 0, 255)),
+            }),
+        },
+        Array.Empty<string>(),
+        Array.Empty<string>(),
+        Array.Empty<EffectNamedCurveSet>());
 
     public override string Id => "curves";
     public override string Name => "Curves";
     public override string Category => "Adjustments";
-    public override string Description => "Reshapes the tone curve through five control points from shadows to highlights.";
+    public override string Description => "Reshapes the tone curve of the luminosity, or of red, green and blue separately, through points you place on the graph.";
     public override bool IsAdjustment => true;
-
-    /// <summary>Input levels of the five control points, in property order.</summary>
-    public static readonly double[] ControlInputs = { 0.0, 64.0, 128.0, 192.0, 255.0 };
-
-    /// <summary>Property names of the five control points, in input order.</summary>
-    public static readonly string[] ControlNames = { "Shadows", "MidLow", "Mid", "MidHigh", "Highlights" };
-
-    /// <summary>The transfer curve at input <paramref name="x"/> (unclamped), exactly as Render applies it.</summary>
-    public static double Evaluate(IReadOnlyList<double> outputs, double x) => CatmullRom(ControlInputs, outputs.ToArray(), x);
 
     public override void Render(EffectRenderRequest r)
     {
-        var xs = ControlInputs;
-        var ys = ControlNames.Select(r.Config.GetDouble).ToArray();
-        var lut = new byte[256];
-        for (int i = 0; i < 256; i++)
+        var set = r.Config.GetCurveSet("Curves");
+        IReadOnlyList<CurvePoint> Curve(int i) => i < set.Curves.Count ? set.Curves[i] : EffectCurveSet.Identity();
+        if (set.Mode == ModeRgb)
         {
-            double v = CatmullRom(xs, ys, i);
-            lut[i] = ByteMath.Clamp(v);
+            var tr = CurveMath.BuildTable(Curve(0), CurveMath.Spline);
+            var tg = CurveMath.BuildTable(Curve(1), CurveMath.Spline);
+            var tb = CurveMath.BuildTable(Curve(2), CurveMath.Spline);
+            MapPixels(r, (c, _, _) => new ColorBgra(tb[c.B], tg[c.G], tr[c.R], c.A));
+            return;
         }
-        MapPixels(r, (c, _, _) => new ColorBgra(lut[c.B], lut[c.G], lut[c.R], c.A));
-    }
-
-    private static double CatmullRom(double[] xs, double[] ys, double x)
-    {
-        int i = 0;
-        while (i < xs.Length - 2 && x > xs[i + 1]) i++;
-        double t = (x - xs[i]) / Math.Max(1e-9, xs[i + 1] - xs[i]);
-        double y1 = ys[i], y2 = ys[Math.Min(ys.Length - 1, i + 1)];
-        // Phantom end points are extrapolated linearly, so a straight row of control points gives an exact
-        // identity curve (duplicating the end point would flatten the first and last segments).
-        double y0 = i > 0 ? ys[i - 1] : 2 * y1 - y2;
-        double y3 = i + 2 < ys.Length ? ys[i + 2] : 2 * y2 - y1;
-        double t2 = t * t, t3 = t2 * t;
-        return 0.5 * ((2 * y1) + (-y0 + y2) * t + (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2 + (-y0 + 3 * y1 - 3 * y2 + y3) * t3);
+        // Luminosity: shift red, green and blue by how much the curve moves the pixel's intensity.
+        var t = CurveMath.BuildTable(Curve(0), CurveMath.Spline);
+        MapPixels(r, (c, _, _) =>
+        {
+            int i = (7471 * c.B + 38470 * c.G + 19595 * c.R) >> 16;
+            int d = t[i] - i;
+            return new ColorBgra(ByteMath.Clamp(c.B + d), ByteMath.Clamp(c.G + d), ByteMath.Clamp(c.R + d), c.A);
+        });
     }
 }
 

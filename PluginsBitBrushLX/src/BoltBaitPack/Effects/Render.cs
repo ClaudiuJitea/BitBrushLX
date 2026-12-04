@@ -234,8 +234,8 @@ public sealed class DimensionsEffect : BoltEffect
 {
     public DimensionsEffect()
     {
-        Add(EffectProperty.Point("Start", "Start", -0.9, 0));
-        Add(EffectProperty.Point("End", "End", 0.9, 0));
+        Add(EffectProperty.Point("Start", "Start", -0.9, 0, PointSpace.Centered));
+        Add(EffectProperty.Point("End", "End", 0.9, 0, PointSpace.Centered));
         Add(EffectProperty.Int("ArrowSize", "Arrow size", 3, 1, 100));
         Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
         Add(EffectProperty.Text("Label", "Label", ""));
@@ -317,8 +317,8 @@ public sealed class LevelHorizonEffect : BoltEffect
 {
     public LevelHorizonEffect()
     {
-        Add(EffectProperty.Point("UpperLeft", "Horizon start", -0.9, -0.33));
-        Add(EffectProperty.Point("LowerRight", "Horizon end", 0.9, -0.33));
+        Add(EffectProperty.Point("UpperLeft", "Horizon start", -0.9, -0.33, PointSpace.Centered));
+        Add(EffectProperty.Point("LowerRight", "Horizon end", 0.9, -0.33, PointSpace.Centered));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.06, 16.0, 0.01));
         Add(EffectProperty.Bool("PreserveBG", "Preserve background", false));
     }
@@ -358,7 +358,7 @@ public sealed class LandscapeEffect : BoltEffect
 {
     public LandscapeEffect()
     {
-        Add(EffectProperty.Point("Horizon", "Position of horizon", 0, -0.25));
+        Add(EffectProperty.Point("Horizon", "Position of horizon", 0, -0.25, PointSpace.Centered));
         Add(EffectProperty.Int("Sky", "Sky strength", 50, 0, 100));
         Add(EffectProperty.Int("Grass", "Grass strength", 50, 0, 100));
         Add(EffectProperty.Int("Sharpen", "Sharpen", 100, 0, 200));

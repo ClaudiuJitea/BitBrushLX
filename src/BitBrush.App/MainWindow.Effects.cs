@@ -32,7 +32,7 @@ public sealed partial class MainWindow
 
         // Like Paint.NET, an effect with nothing to configure runs immediately: a dialog would only show
         // a preview and an Apply button. Repeat (Ctrl+F) and undo work as for any other effect.
-        if (effect.Properties.Count == 0 && effect is not CurvesEffect)
+        if (effect.Properties.Count == 0)
         {
             var immediateConfig = EffectRegistry.CreateConfig(effect);
             _lastEffect = effect;

@@ -24,7 +24,7 @@ public sealed class ShapesEffect : BoltEffect
         Add(EffectProperty.PaletteColorProperty("FillColor", "Fill colour", PaletteColor.Secondary));
         Add(EffectProperty.Int("BrushWidth", "Brush width", 2, 1, 100));
         Add(EffectProperty.Double("Size", "Size", 0.9, 0.05, 1.0, 0.01));
-        Add(EffectProperty.Point("Center", "Position", 0, 0));
+        Add(EffectProperty.Point("Center", "Position", 0, 0, PointSpace.Centered));
         Add(EffectProperty.Angle("Angle", "Rotation", 0.0));
         Add(EffectProperty.Bool("KeepAspect", "Keep aspect ratio", true));
         Add(EffectProperty.Bool("AntiAlias", "Anti-alias", true));

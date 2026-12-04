@@ -231,3 +231,26 @@ public sealed class PendingToolTests
         });
     }
 }
+
+public sealed class LevelsEditorTests
+{
+    [Fact]
+    public void Auto_StretchesANarrowChannelToTheFullRange()
+    {
+        Headless.Run(() =>
+        {
+            var config = BitBrush.Imaging.EffectRegistry.CreateConfig(new BitBrush.Imaging.LevelsEffect());
+            int changes = 0;
+            var editor = new BitBrush.App.Controls.LevelsEditor(config, () => changes++);
+            // Every channel occupies 60..180 only.
+            var hist = Enumerable.Range(0, 3).Select(_ => Enumerable.Range(0, 256).Select(i => i is >= 60 and <= 180 ? 10L : 0L).ToArray()).ToArray();
+            editor.SetHistogram(hist);
+            var auto = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(editor).OfType<Avalonia.Controls.Button>().First(b => (b.Content as string) == "Auto");
+            auto.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            Assert.Equal(1, changes);
+            Assert.Equal(60, config.GetColor("InputBlack").R);
+            Assert.Equal(180, config.GetColor("InputWhite").G);
+            Assert.InRange(config.GetDouble("GammaBlue"), 0.9, 1.1);
+        });
+    }
+}

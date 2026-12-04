@@ -247,6 +247,10 @@ public static class ToolIcons
             case "minus":
                 c.Add(StrokePath("M 5 12 H 19", A));
                 break;
+            case "reset-value":
+                // Counter-clockwise arrow: a three-quarter arc with its head at the top left.
+                c.Add(StrokePath("M 6.5 8.5 A 7.5 7.5 0 1 1 5 13.5 M 6.5 3.5 V 8.5 H 11.5", A));
+                break;
             case "duplicate":
                 c.Add(StrokeRect(8.5, 8.5, 12, 12, 2.5, A));
                 c.Add(StrokePath("M 15.5 8.5 V 6 A 2.5 2.5 0 0 0 13 3.5 H 6 A 2.5 2.5 0 0 0 3.5 6 V 13 A 2.5 2.5 0 0 0 6 15.5 H 8.5", A));

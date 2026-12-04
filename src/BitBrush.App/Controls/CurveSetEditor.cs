@@ -103,6 +103,9 @@ public sealed class CurveSetEditor : StackPanel
             Publish();
         };
 
+        // Curves without presets or a choice of drawing (the built-in Curves) show only what they use.
+        drawRow.IsVisible = spec.DrawModes.Count > 1;
+        presets.IsVisible = spec.Presets.Count > 0;
         var top = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var c in new Control[] { _mode, drawRow, presets, reset })
         {

@@ -268,12 +268,13 @@ public sealed class EffectPreviewContext
 }
 
 /// <summary>
-/// Auto-generated effect configuration dialog. One control per typed property, live preview on a reduced
-/// copy of the source, reset and progress.
+/// Auto-generated effect configuration dialog, laid out like Paint.NET's property-based dialogs: a compact
+/// column of settings (label, control, reset arrow), with the live preview drawn on the canvas itself rather
+/// than in a second copy of the image inside the dialog.
 /// </summary>
 public sealed class EffectDialog : Window
 {
-    private const int ThumbnailMax = 900;
+    private const int PanThumbMax = 320;
 
     private readonly BitBrush.Imaging.IEffect _effect;
     private readonly Surface _source;
@@ -282,24 +283,16 @@ public sealed class EffectDialog : Window
     private readonly EffectConfig _config;
     private readonly EffectContext _effectContext;
     private readonly Dictionary<string, Control> _editors = new();
-    private readonly Image _preview;
-    private readonly CheckBox _previewEnabled;
-    private readonly CheckBox _showOriginal;
     private readonly ProgressBar _progress;
     private readonly TextBlock _status;
     private readonly DispatcherTimer _debounce;
     private readonly StackPanel _propertiesPanel;
     private CancellationTokenSource? _renderCts;
-    private Task<ThumbnailBase>? _thumbnailBase;
-    private WriteableBitmap? _originalThumb;
-    private WriteableBitmap? _resultThumb;
+    private Task<WriteableBitmap>? _panThumb;
     private Surface? _result;
     private int _configVersion;
     private int _resultVersion = -1;
     private bool _closed;
-
-    /// <summary>Downscaled copies of every layer, prepared once per dialog for thumbnail compositing.</summary>
-    private sealed record ThumbnailBase(int Width, int Height, List<(Surface? Surface, LayerBlendMode Mode, byte Opacity)> Layers);
 
     public EffectDialog(BitBrush.Imaging.IEffect effect, Surface source, SelectionMask? selection)
         : this(effect, new EffectPreviewContext { Original = source, Selection = selection })
@@ -332,191 +325,50 @@ public sealed class EffectDialog : Window
             LoadImage = _context.LoadImage,
         };
         Title = effect.Name;
-        Dlg.InitModal(this, 820, autoHeight: false);
-        Height = 600;
-        MinWidth = 680;
-        MinHeight = 480;
-        CanResize = true;
+        // Wide editors (curves, gradients) get a little more room; everything else is a narrow column.
+        bool wide = effect is LevelsEffect || effect.Properties.Any(p => p.Type is EffectPropertyType.CurveSet or EffectPropertyType.Gradient);
+        Dlg.InitModal(this, wide ? 440 : 380);
+        MaxHeight = 760;
 
-        _preview = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(10) };
-        RenderOptions.SetBitmapInterpolationMode(_preview, BitmapInterpolationMode.HighQuality);
-        _previewEnabled = new CheckBox { Content = "Live preview", IsChecked = true, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(_previewEnabled, "Render the effect on the canvas and in this preview as you change settings");
-        _previewEnabled.IsCheckedChanged += (_, _) =>
-        {
-            if (_previewEnabled.IsChecked == true) StartPreview();
-            else { _renderCts?.Cancel(); ShowCurrent(); }
-        };
-        _showOriginal = new CheckBox { Content = "Show original", IsChecked = false, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(_showOriginal, "Temporarily compare against the unmodified image");
-        _showOriginal.IsCheckedChanged += (_, _) => ShowCurrent();
-        _progress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 3, IsVisible = false, Margin = new Thickness(0, 6, 0, 0) };
-        _status = new TextBlock { FontSize = 11, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
-        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _progress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 2, MinHeight = 2, IsVisible = false };
+        _status = new TextBlock { FontSize = 11, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _debounce.Tick += (_, _) => { _debounce.Stop(); StartPreview(); };
 
-        // Left parameter inspector
-        var headerStack = new StackPanel
-        {
-            Spacing = 4,
-            Children =
-            {
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    Children =
-                    {
-                        new TextBlock { Text = effect.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
-                        new Border
-                        {
-                            CornerRadius = new CornerRadius(4),
-                            Padding = new Thickness(6, 2),
-                            [!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("StudioAccentSoft"),
-                            VerticalAlignment = VerticalAlignment.Center,
-                            Child = new TextBlock { Text = effect.Category, FontSize = 10, FontWeight = FontWeight.SemiBold, [!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("StudioAccentText") },
-                        },
-                    },
-                },
-            },
-        };
-        if (!string.IsNullOrWhiteSpace(effect.Description))
-        {
-            headerStack.Children.Add(new TextBlock
-            {
-                Text = effect.Description,
-                FontSize = 11.5,
-                Opacity = 0.68,
-                TextWrapping = TextWrapping.Wrap,
-            });
-        }
-        var headerBorder = new Border
-        {
-            Padding = new Thickness(16, 14, 16, 12),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            [!Border.BorderBrushProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("StudioBorder"),
-            Child = headerStack,
-        };
+        _propertiesPanel = new StackPanel { Spacing = 14, Margin = new Thickness(16, 14, 16, 16) };
+        BuildRows();
 
-        _propertiesPanel = new StackPanel { Spacing = 10, Margin = new Thickness(16, 12) };
-        foreach (var property in effect.Properties)
-        {
-            _propertiesPanel.Children.Add(BuildEditor(property));
-        }
-        if (effect is CurvesEffect) AddCurveEditor();
-        if (effect is PosterizeEffect) LinkPosterizeSliders();
-        if (effect.Properties.Count == 0)
-        {
-            _propertiesPanel.Children.Add(Dlg.Card(new TextBlock
-            {
-                Text = "This effect has no configurable parameters. Click Apply to run it.",
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
-                Opacity = 0.72,
-            }));
-        }
-
-        var leftScroll = new ScrollViewer
+        var scroll = new ScrollViewer
         {
             Content = _propertiesPanel,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
         };
-        var leftDock = new DockPanel();
-        DockPanel.SetDock(headerBorder, Dock.Top);
-        leftDock.Children.Add(headerBorder);
-        leftDock.Children.Add(leftScroll);
 
-        var leftPane = new Border
-        {
-            BorderThickness = new Thickness(0, 0, 1, 0),
-            [!Border.BorderBrushProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("StudioBorder"),
-            Child = leftDock,
-        };
-
-        // Right preview pane
-        var previewTopBar = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
-            Margin = new Thickness(0, 0, 0, 8),
-        };
-        var previewControls = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Children = { _previewEnabled, _showOriginal },
-        };
-        Grid.SetColumn(previewControls, 0);
-        var dimText = new TextBlock
-        {
-            Text = $"{_source.Width} × {_source.Height} px",
-            FontSize = 11,
-            FontFamily = new FontFamily("monospace"),
-            Opacity = 0.6,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetColumn(dimText, 2);
-        previewTopBar.Children.Add(previewControls);
-        previewTopBar.Children.Add(dimText);
-
-        var previewFrame = new Border
-        {
-            [!Border.BackgroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("StudioCanvasBg"),
-            [!Border.BorderBrushProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("StudioBorder"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            ClipToBounds = true,
-            Child = _preview,
-        };
-
-        var previewPanel = new DockPanel { Margin = new Thickness(14) };
-        var previewFooter = new StackPanel { Children = { _progress, _status } };
-        DockPanel.SetDock(previewTopBar, Dock.Top);
-        DockPanel.SetDock(previewFooter, Dock.Bottom);
-        previewPanel.Children.Add(previewTopBar);
-        previewPanel.Children.Add(previewFooter);
-        previewPanel.Children.Add(previewFrame);
-
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("340,*") };
-        Grid.SetColumn(leftPane, 0);
-        Grid.SetColumn(previewPanel, 1);
-        body.Children.Add(leftPane);
-        body.Children.Add(previewPanel);
-
-        // Footer bar
-        var resetButton = Dlg.MakeButton("Reset", () =>
-        {
-            foreach (var p in effect.Properties) _config[p.Name] = EffectConfig.InitialValue(p);
-            RebuildEditorValues();
-            _configVersion++;
-            StartPreview();
-        });
-        resetButton.IsVisible = effect.Properties.Count > 0;
-
-        var rightButtons = new StackPanel
+        var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             Children =
             {
+                Dlg.MakeButton("OK", () => Close(true), primary: true),
                 Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
-                Dlg.MakeButton("Apply", () => Close(true), primary: true),
             },
         };
-        var footerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        Grid.SetColumn(resetButton, 0);
-        Grid.SetColumn(rightButtons, 2);
-        footerGrid.Children.Add(resetButton);
-        footerGrid.Children.Add(rightButtons);
-
+        var footerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,Auto") };
+        Grid.SetColumn(_status, 0);
+        Grid.SetColumn(buttons, 2);
+        footerGrid.Children.Add(_status);
+        footerGrid.Children.Add(buttons);
         var footer = new Border { Classes = { "dialog-footer" }, Child = footerGrid };
+
         var root = new DockPanel();
         DockPanel.SetDock(footer, Dock.Bottom);
+        DockPanel.SetDock(_progress, Dock.Bottom);
         root.Children.Add(footer);
-        root.Children.Add(body);
+        root.Children.Add(_progress);
+        root.Children.Add(scroll);
         Content = root;
 
-        _thumbnailBase = Task.Run(BuildThumbnailBase);
-        WirePointPicking();
         Opened += (_, _) => StartPreview();
         Closed += (_, _) =>
         {
@@ -541,6 +393,34 @@ public sealed class EffectDialog : Window
         return r;
     }
 
+    private void BuildRows()
+    {
+        _propertiesPanel.Children.Clear();
+        _editors.Clear();
+        if (_effect is LevelsEffect)
+        {
+            // Levels has its own editor (histograms and point sliders) instead of one row per property.
+            var levels = new LevelsEditor(_config, SchedulePreview);
+            var source = _source;
+            _ = Task.Run(() => RgbHistograms(source)).ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully) Dispatcher.UIThread.Post(() => levels.SetHistogram(t.Result));
+            });
+            _propertiesPanel.Children.Add(levels);
+            return;
+        }
+        foreach (var property in _effect.Properties) _propertiesPanel.Children.Add(BuildEditor(property));
+        if (_effect is PosterizeEffect) LinkPosterizeSliders();
+    }
+
+    /// <summary>Put one setting back to its default; the rows are rebuilt from the config.</summary>
+    private void ResetProperty(EffectProperty p)
+    {
+        _config[p.Name] = EffectConfig.InitialValue(p);
+        BuildRows();
+        SchedulePreview();
+    }
+
     private Control BuildEditor(EffectProperty p)
     {
         Control editor;
@@ -551,7 +431,29 @@ public sealed class EffectDialog : Window
                 var cb = new CheckBox { Content = p.DisplayName, IsChecked = _config.GetBool(p.Name), FontSize = 12 };
                 cb.IsCheckedChanged += (_, _) => { _config[p.Name] = cb.IsChecked == true; SchedulePreview(); };
                 _editors[p.Name] = cb;
-                return Dlg.Card(cb);
+                return cb;
+            }
+            case EffectPropertyType.Point:
+            {
+                editor = PointEditor(p);
+                break;
+            }
+            case EffectPropertyType.Angle:
+            {
+                double max = p.Max > p.Min ? p.Max : p.Min + 360;
+                var dial = new StudioAngleDial(_config.GetDouble(p.Name), p.Min, max);
+                var (slider, stepper, sliderRow) = SliderWithStepper(p, _config.GetDouble(p.Name), p.Min, max, 1, "0");
+                bool syncing = false;
+                dial.ValueChanged += v => { if (syncing) return; syncing = true; slider.Value = v; syncing = false; };
+                slider.ValueChanged += v => { if (syncing) return; syncing = true; dial.Value = v; syncing = false; };
+                stepper.ValueChanged += v => { if (syncing) return; syncing = true; dial.Value = v; syncing = false; };
+                var panel = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,*") };
+                Grid.SetColumn(dial, 0);
+                Grid.SetColumn(sliderRow, 2);
+                panel.Children.Add(dial);
+                panel.Children.Add(sliderRow);
+                editor = panel;
+                break;
             }
             case EffectPropertyType.Enum:
             {
@@ -613,27 +515,10 @@ public sealed class EffectDialog : Window
                 editor = button;
                 break;
             }
-            case EffectPropertyType.Point:
-            {
-                var point = _config.GetPoint(p.Name);
-                var x = new StudioNumberStepper(point.X, -10000, 10000, 0.01, "0.00") { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
-                var y = new StudioNumberStepper(point.Y, -10000, 10000, 0.01, "0.00") { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
-                x.ValueChanged += _ => { _config[p.Name] = new PointD(x.Value, y.Value); SchedulePreview(); };
-                y.ValueChanged += _ => { _config[p.Name] = new PointD(x.Value, y.Value); SchedulePreview(); };
-                var panel = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,10,Auto,*") };
-                var lx = new TextBlock { Text = "X", FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-                var ly = new TextBlock { Text = "Y", FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-                Grid.SetColumn(lx, 0); Grid.SetColumn(x, 1);
-                Grid.SetColumn(ly, 3); Grid.SetColumn(y, 4);
-                panel.Children.Add(lx); panel.Children.Add(x);
-                panel.Children.Add(ly); panel.Children.Add(y);
-                editor = panel;
-                break;
-            }
             case EffectPropertyType.Layer:
             {
                 var names = _context.Layers.Select(l => l.Name).ToArray();
-                int idx = names.Length == 0 ? 0 : Math.Clamp(Convert.ToInt32(p.DefaultValue), 0, names.Length - 1);
+                int idx = names.Length == 0 ? 0 : Math.Clamp(_config.GetInt(p.Name), 0, names.Length - 1);
                 var combo = new ComboBox
                 {
                     ItemsSource = names.Length > 0 ? names : new[] { "(current layer)" },
@@ -661,7 +546,7 @@ public sealed class EffectDialog : Window
                 var button = new Button { Content = p.DisplayName, Classes = { "dialog-btn" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
                 button.Click += (_, _) => { _config[p.Name] = _config.GetInt(p.Name) + 1; SchedulePreview(); };
                 _editors[p.Name] = button;
-                return Dlg.Card(button);
+                return button;
             }
             case EffectPropertyType.File:
             {
@@ -770,53 +655,154 @@ public sealed class EffectDialog : Window
                 break;
             }
             case EffectPropertyType.Int:
-            case EffectPropertyType.Angle:
             default:
             {
-                double def = _config.GetDouble(p.Name);
                 double max = p.Max > p.Min ? p.Max : p.Min + 1;
                 double step = p.Type == EffectPropertyType.Int ? 1 : (p.Step > 0 ? p.Step : 0.01);
                 string fmt = p.Type == EffectPropertyType.Int ? "0" : (step < 0.1 ? "0.00" : step < 1 ? "0.0" : "0");
-
-                var slider = new StudioTrackSlider(def, p.Min, max, step)
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Width = double.NaN,
-                };
-                var stepper = new StudioNumberStepper(def, p.Min, max, step, fmt) { Width = 100 };
-                bool syncing = false;
-                slider.ValueChanged += v =>
-                {
-                    if (syncing) return;
-                    syncing = true;
-                    stepper.Value = v;
-                    _config[p.Name] = p.Type == EffectPropertyType.Int ? (int)Math.Round(v) : v;
-                    syncing = false;
-                    SchedulePreview();
-                };
-                stepper.ValueChanged += v =>
-                {
-                    if (syncing) return;
-                    syncing = true;
-                    slider.Value = v;
-                    _config[p.Name] = p.Type == EffectPropertyType.Int ? (int)Math.Round(v) : v;
-                    syncing = false;
-                    SchedulePreview();
-                };
-                var panel = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,Auto") };
-                Grid.SetColumn(slider, 0);
-                Grid.SetColumn(stepper, 2);
-                panel.Children.Add(slider);
-                panel.Children.Add(stepper);
-                editor = panel;
+                editor = SliderWithStepper(p, _config.GetDouble(p.Name), p.Min, max, step, fmt).Row;
                 break;
             }
         }
         _editors[p.Name] = editor;
-        return Row(p.DisplayName, editor, p);
+        // A curve set carries its own mode list and Reset button, so it needs no caption row.
+        if (p.Type == EffectPropertyType.CurveSet) return editor;
+        bool resettable = p.Type is not (EffectPropertyType.String or EffectPropertyType.File or EffectPropertyType.Layer);
+        return Row(p, editor, resettable ? () => ResetProperty(p) : null);
+    }
+
+    /// <summary>
+    /// The slider and number box pair every numeric setting uses, kept in step and writing the config. The
+    /// returned grid holds the slider (stretching) and the box; it is also what <see cref="_editors"/> keeps.
+    /// </summary>
+    private (StudioTrackSlider Slider, StudioNumberStepper Stepper, Grid Row) SliderWithStepper(
+        EffectProperty p, double value, double min, double max, double step, string fmt)
+    {
+        var slider = new StudioTrackSlider(value, min, max, step) { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
+        var stepper = new StudioNumberStepper(value, min, max, step, fmt) { Width = 92 };
+        bool syncing = false;
+        void Set(double v)
+        {
+            _config[p.Name] = p.Type == EffectPropertyType.Int ? (int)Math.Round(v) : v;
+            SchedulePreview();
+        }
+        slider.ValueChanged += v =>
+        {
+            if (syncing) return;
+            syncing = true;
+            stepper.Value = v;
+            syncing = false;
+            Set(v);
+        };
+        stepper.ValueChanged += v =>
+        {
+            if (syncing) return;
+            syncing = true;
+            slider.Value = v;
+            syncing = false;
+            Set(v);
+        };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto"), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(slider, 0);
+        Grid.SetColumn(stepper, 2);
+        row.Children.Add(slider);
+        row.Children.Add(stepper);
+        return (slider, stepper, row);
+    }
+
+    /// <summary>
+    /// A point setting: a small copy of the image to click or drag the point onto (for points that are a place
+    /// on the image), and X/Y boxes for exact values.
+    /// </summary>
+    private Control PointEditor(EffectProperty p)
+    {
+        var point = _config.GetPoint(p.Name);
+        bool centered = p.PointSpace == PointSpace.Centered;
+        double min = centered ? -1 : p.PointSpace == PointSpace.Free ? -10000 : 0;
+        double max = centered ? 1 : p.PointSpace == PointSpace.Free ? 10000 : 1;
+        // Some effects let a point go past the image edge; widen the boxes rather than clamp a default.
+        min = Math.Min(min, Math.Min(point.X, point.Y));
+        max = Math.Max(max, Math.Max(point.X, point.Y));
+        var x = new StudioNumberStepper(point.X, min, max, 0.01, "0.00") { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
+        var y = new StudioNumberStepper(point.Y, min, max, 0.01, "0.00") { HorizontalAlignment = HorizontalAlignment.Stretch, Width = double.NaN };
+        var boxes = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,12,Auto,*") };
+        var lx = new TextBlock { Text = "X", FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var ly = new TextBlock { Text = "Y", FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        Grid.SetColumn(lx, 0); Grid.SetColumn(x, 1);
+        Grid.SetColumn(ly, 3); Grid.SetColumn(y, 4);
+        boxes.Children.Add(lx); boxes.Children.Add(x);
+        boxes.Children.Add(ly); boxes.Children.Add(y);
+
+        StudioPanPicker? picker = null;
+        if (p.PointSpace != PointSpace.Free)
+        {
+            picker = new StudioPanPicker();
+            (double, double) ToFraction(double vx, double vy) => centered ? ((vx + 1) / 2, (vy + 1) / 2) : (vx, vy);
+            picker.Fraction = ToFraction(point.X, point.Y);
+            _panThumb ??= Task.Run(BuildPanThumb);
+            var pickerRef = picker;
+            _panThumb.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully) Dispatcher.UIThread.Post(() => pickerRef.Image = t.Result);
+            });
+            picker.FractionChanged += (fx, fy) =>
+            {
+                double vx = Math.Round(centered ? fx * 2 - 1 : fx, 3), vy = Math.Round(centered ? fy * 2 - 1 : fy, 3);
+                x.Value = vx;
+                y.Value = vy;
+                _config[p.Name] = new PointD(vx, vy);
+                SchedulePreview();
+            };
+            x.ValueChanged += _ => pickerRef.Fraction = ToFraction(x.Value, y.Value);
+            y.ValueChanged += _ => pickerRef.Fraction = ToFraction(x.Value, y.Value);
+        }
+        x.ValueChanged += _ => { _config[p.Name] = new PointD(x.Value, y.Value); SchedulePreview(); };
+        y.ValueChanged += _ => { _config[p.Name] = new PointD(x.Value, y.Value); SchedulePreview(); };
+
+        var stack = new StackPanel { Spacing = 6 };
+        if (picker is not null) stack.Children.Add(picker);
+        stack.Children.Add(boxes);
+        return stack;
+    }
+
+    /// <summary>The source layer over a checkerboard, small enough for the point picker.</summary>
+    private WriteableBitmap BuildPanThumb()
+    {
+        double scale = Math.Min(1.0, PanThumbMax / (double)Math.Max(_source.Width, _source.Height));
+        int tw = Math.Max(1, (int)Math.Round(_source.Width * scale));
+        int th = Math.Max(1, (int)Math.Round(_source.Height * scale));
+        using var scaled = scale >= 1 ? _source.Clone() : Resampler.Resample(_source, tw, th, ResamplingAlgorithm.Bilinear);
+        var light = new ColorBgra(222, 222, 226, 255);
+        var dark = new ColorBgra(178, 178, 186, 255);
+        var px = scaled.Pixels;
+        for (int yy = 0; yy < th; yy++)
+        {
+            for (int xx = 0; xx < tw; xx++)
+            {
+                var bg = ((xx / 6 + yy / 6) & 1) == 0 ? light : dark;
+                var c = px[yy * tw + xx];
+                px[yy * tw + xx] = c.A == 255 ? c : BlendOps.Blend(bg, c, LayerBlendMode.Normal, 255);
+            }
+        }
+        return BitmapHelper.ToWriteableBitmap(scaled);
     }
 
     private static string FileLabel(string path) => string.IsNullOrEmpty(path) ? "No file chosen" : System.IO.Path.GetFileName(path);
+
+    /// <summary>Red, green and blue histograms of the visible pixels, sampled on large images.</summary>
+    private static long[][] RgbHistograms(Surface source)
+    {
+        var r = new long[256]; var g = new long[256]; var b = new long[256];
+        var px = source.Pixels;
+        int step = Math.Max(1, px.Length / 2_000_000);
+        for (int i = 0; i < px.Length; i += step)
+        {
+            var c = px[i];
+            if (c.A == 0) continue;
+            r[c.R]++; g[c.G]++; b[c.B]++;
+        }
+        return new[] { r, g, b };
+    }
 
     /// <summary>
     /// Per-mode source histograms for a curves editor, by channel name: Red/Green/Blue/Alpha are the plain
@@ -848,62 +834,39 @@ public sealed class EffectDialog : Window
         }).ToArray();
     }
 
-    private static Control Row(string label, Control editor, EffectProperty property)
+    /// <summary>One setting: its name (and unit) over the control, with a small reset arrow on the right.</summary>
+    private static Control Row(EffectProperty property, Control editor, Action? reset)
     {
+        string label = property.DisplayName;
         string? unit = property.Units ?? (property.Type == EffectPropertyType.Angle ? "°" : null);
-        var stack = new StackPanel { Spacing = 6 };
-        stack.Children.Add(new TextBlock
+        if (property.Type == EffectPropertyType.Action) return editor;
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 18 };
+        var title = new TextBlock
         {
             Text = unit is null ? label : $"{label} ({unit})",
-            FontSize = 11.5,
-            FontWeight = FontWeight.SemiBold,
+            FontSize = 12,
             Opacity = 0.85,
-        });
-        stack.Children.Add(editor);
-        return Dlg.Card(stack);
-    }
-
-    private void RebuildEditorValues()
-    {
-        _propertiesPanel.Children.Clear();
-        _editors.Clear();
-        foreach (var p in _effect.Properties) _propertiesPanel.Children.Add(BuildEditor(p));
-        if (_effect is CurvesEffect) AddCurveEditor();
-        if (_effect is PosterizeEffect) LinkPosterizeSliders();
-    }
-
-    /// <summary>
-    /// Effects with a centre/offset point (Bulge, Twist, Zoom Blur…) can have it placed by clicking or dragging on
-    /// the preview, instead of typing normalised coordinates.
-    /// </summary>
-    private void WirePointPicking()
-    {
-        var point = _effect.Properties.FirstOrDefault(p => p.Type == EffectPropertyType.Point && p.Name != "Anchor");
-        if (point is null) return;
-        ToolTip.SetTip(_preview, $"Click or drag to set {point.DisplayName.ToLowerInvariant()}");
-        _preview.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Cross);
-        bool dragging = false;
-        void SetFrom(Avalonia.Input.PointerEventArgs e)
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        header.Children.Add(title);
+        if (reset is not null)
         {
-            if (_preview.Source is not { } img) return;
-            // Image is Stretch.Uniform: find the drawn rectangle inside the control.
-            var b = _preview.Bounds;
-            double scale = Math.Min(b.Width / img.Size.Width, b.Height / img.Size.Height);
-            double dw = img.Size.Width * scale, dh = img.Size.Height * scale;
-            double ox = (b.Width - dw) / 2, oy = (b.Height - dh) / 2;
-            var pos = e.GetPosition(_preview);
-            double nx = Math.Clamp((pos.X - ox) / dw, 0, 1), ny = Math.Clamp((pos.Y - oy) / dh, 0, 1);
-            _config[point.Name] = new PointD(Math.Round(nx, 3), Math.Round(ny, 3));
-            if (_editors.TryGetValue(point.Name, out var ed) && ed is Grid g)
+            var button = new Button
             {
-                var steppers = g.Children.OfType<StudioNumberStepper>().ToArray();
-                if (steppers.Length == 2) { steppers[0].Value = Math.Round(nx, 3); steppers[1].Value = Math.Round(ny, 3); }
-            }
-            SchedulePreview();
+                Content = ToolIcons.CreateActionIcon("reset-value", 12),
+                Classes = { "stepper-btn" },
+                Width = 22,
+                Height = 18,
+                Padding = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+            };
+            ToolTip.SetTip(button, $"Reset {label.ToLowerInvariant()} to its default");
+            button.Click += (_, _) => reset();
+            Grid.SetColumn(button, 1);
+            header.Children.Add(button);
         }
-        _preview.PointerPressed += (_, e) => { dragging = true; e.Pointer.Capture(_preview); SetFrom(e); };
-        _preview.PointerMoved += (_, e) => { if (dragging) SetFrom(e); };
-        _preview.PointerReleased += (_, e) => { dragging = false; e.Pointer.Capture(null); };
+        return new StackPanel { Spacing = 5, Children = { header, editor } };
     }
 
     private bool _linking;
@@ -930,147 +893,19 @@ public sealed class EffectDialog : Window
         }
     }
 
-    private CurveEditor? _curveEditor;
-    private Task<long[]>? _histogram;
-
-    /// <summary>Put an interactive transfer-curve graph above the Curves sliders; both edit the same values.</summary>
-    private void AddCurveEditor()
-    {
-        var names = CurvesEffect.ControlNames;
-        _curveEditor = new CurveEditor(
-            CurvesEffect.ControlInputs,
-            i => _config.GetDouble(names[i]),
-            (i, y) =>
-            {
-                // Drive the slider so the stepper, the config and the preview all follow one path.
-                if (_editors.TryGetValue(names[i], out var editor) && editor is Grid g && g.Children.OfType<StudioTrackSlider>().FirstOrDefault() is { } slider)
-                    slider.Value = y;
-                else
-                {
-                    _config[names[i]] = y;
-                    SchedulePreview();
-                }
-            },
-            x => CurvesEffect.Evaluate(names.Select(_config.GetDouble).ToArray(), x));
-        _propertiesPanel.Children.Insert(0, Dlg.Card(_curveEditor));
-        var source = _source;
-        _histogram ??= Task.Run(() =>
-        {
-            var counts = new long[256];
-            var px = source.Pixels;
-            int step = Math.Max(1, px.Length / 2_000_000);
-            for (int i = 0; i < px.Length; i += step)
-            {
-                var c = px[i];
-                if (c.A == 0) continue;
-                counts[(c.R * 54 + c.G * 183 + c.B * 19) >> 8]++;
-            }
-            return counts;
-        });
-        var editorRef = _curveEditor;
-        _histogram.ContinueWith(t =>
-        {
-            if (t.IsCompletedSuccessfully) Dispatcher.UIThread.Post(() => editorRef.SetHistogram(t.Result));
-        });
-    }
-
     private void SchedulePreview()
     {
         _configVersion++;
-        _curveEditor?.InvalidateVisual();
-        if (_previewEnabled.IsChecked != true) return;
         _debounce.Stop();
         _debounce.Start();
     }
 
-    private ThumbnailBase BuildThumbnailBase()
-    {
-        double scale = Math.Min(1.0, ThumbnailMax / (double)Math.Max(_source.Width, _source.Height));
-        int tw = Math.Max(1, (int)Math.Round(_source.Width * scale));
-        int th = Math.Max(1, (int)Math.Round(_source.Height * scale));
-        var layers = new List<(Surface?, LayerBlendMode, byte)>();
-        if (_context.ActiveIndex < 0 || _context.Layers.Count == 0)
-        {
-            layers.Add((null, LayerBlendMode.Normal, 255));
-        }
-        else
-        {
-            for (int i = 0; i < _context.Layers.Count; i++)
-            {
-                var layer = _context.Layers[i];
-                if (i == _context.ActiveIndex)
-                {
-                    // The active layer slot is filled per preview with the rendered result. Hidden or transparent,
-                    // it still is: previewing an effect on an invisible layer would otherwise show nothing.
-                    layers.Add((null, LayerBlendMode.Normal, layer.Visible && layer.Opacity > 0 ? layer.Opacity : (byte)255));
-                    continue;
-                }
-                if (!layer.Visible || layer.Opacity == 0) continue;
-                var scaled = scale >= 1 ? layer.Surface.Clone() : Resampler.Resample(layer.Surface, tw, th, ResamplingAlgorithm.Bilinear);
-                layers.Add((scaled, layer.BlendMode, layer.Opacity));
-            }
-        }
-        return new ThumbnailBase(tw, th, layers);
-    }
-
-    private static WriteableBitmap ComposeThumbnail(ThumbnailBase thumb, Surface active)
-    {
-        using var scaledActive = active.Width == thumb.Width && active.Height == thumb.Height
-            ? active.Clone()
-            : Resampler.Resample(active, thumb.Width, thumb.Height, ResamplingAlgorithm.Bilinear);
-        using var bg = new Surface(thumb.Width, thumb.Height);
-        var light = new ColorBgra(222, 222, 226, 255);
-        var dark = new ColorBgra(178, 178, 186, 255);
-        var dst = bg.Pixels;
-        int w = thumb.Width;
-        for (int y = 0; y < thumb.Height; y++)
-        {
-            for (int x = 0; x < w; x++)
-            {
-                var acc = ((x / 8 + y / 8) & 1) == 0 ? light : dark;
-                foreach (var (surface, mode, opacity) in thumb.Layers)
-                {
-                    var src = (surface ?? scaledActive).Pixels[y * w + x];
-                    if (src.A == 0) continue;
-                    acc = BlendOps.Blend(acc, src, mode, opacity);
-                }
-                dst[y * w + x] = acc;
-            }
-        }
-        return BitmapHelper.ToWriteableBitmap(bg);
-    }
-
-    /// <summary>Show either the original or the latest result, on the canvas and in the thumbnail.</summary>
-    private void ShowCurrent()
-    {
-        if (_closed) return;
-        bool original = _showOriginal.IsChecked == true || _previewEnabled.IsChecked != true || _result is null;
-        _preview.Source = original ? _originalThumb ?? _resultThumb : _resultThumb;
-        _context.ShowOnCanvas?.Invoke(original ? null : _result, PreviewRegion);
-    }
-
     private RectI PreviewRegion => _selection?.GetBounds() ?? _source.Bounds;
 
+    /// <summary>Render the current settings at full resolution and show them on the canvas.</summary>
     private async void StartPreview()
     {
         if (_closed) return;
-        var thumbTask = _thumbnailBase!;
-        if (_originalThumb is null)
-        {
-            try
-            {
-                var tb = await thumbTask;
-                _originalThumb ??= await Task.Run(() => ComposeThumbnail(tb, _source));
-                if (_resultThumb is null) _preview.Source = _originalThumb;
-            }
-            catch (Exception ex)
-            {
-                _status.Text = ex.Message;
-                return;
-            }
-        }
-        if (_previewEnabled.IsChecked != true || _closed) { ShowCurrent(); return; }
-
         _renderCts?.Cancel();
         var cts = new CancellationTokenSource();
         _renderCts = cts;
@@ -1082,20 +917,17 @@ public sealed class EffectDialog : Window
         _progress.Value = 0;
         _progress.IsVisible = true;
         _status.Text = "Rendering…";
-        var started = DateTime.UtcNow;
         var progress = new Progress<double>(v => { if (_renderCts == cts) _progress.Value = Math.Clamp(v, 0, 1); });
         try
         {
-            var tb = await thumbTask;
-            var (result, thumb) = await Task.Run(() =>
+            var result = await Task.Run(() =>
             {
                 RectI? roi = selection?.GetBounds();
                 using var rendered = EffectRenderer.Render(effect, source, config, roi, cts.Token, progress, _effectContext);
                 cts.Token.ThrowIfCancellationRequested();
                 var full = source.Clone();
                 EffectRenderer.ApplyMasked(full, rendered, selection);
-                cts.Token.ThrowIfCancellationRequested();
-                return (full, ComposeThumbnail(tb, full));
+                return full;
             }, cts.Token);
             if (cts.IsCancellationRequested || _closed)
             {
@@ -1105,15 +937,14 @@ public sealed class EffectDialog : Window
             _result?.Dispose();
             _result = result;
             _resultVersion = version;
-            _resultThumb = thumb;
-            ShowCurrent();
-            _status.Text = $"Preview rendered in {(DateTime.UtcNow - started).TotalMilliseconds:0} ms at full resolution";
+            _context.ShowOnCanvas?.Invoke(_result, PreviewRegion);
+            _status.Text = string.Empty;
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             _status.Text = $"Preview failed: {ex.Message}";
-            ToolTip.SetTip(_preview, ex.Message);
+            ToolTip.SetTip(_status, ex.Message);
         }
         finally
         {

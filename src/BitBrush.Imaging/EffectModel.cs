@@ -190,6 +190,13 @@ public sealed class EffectProperty
     /// <summary>When set, a Color property starts as that palette colour, and an Int property as its alpha.</summary>
     public PaletteColor Palette { get; init; }
 
+    /// <summary>
+    /// For a Point property, what its coordinates mean: a fraction of the image (0..1, the default), a
+    /// centred position (-1..1, the image centre at 0,0), or a value that is not a place on the image.
+    /// The dialog offers a click-to-place picker for the first two.
+    /// </summary>
+    public PointSpace PointSpace { get; init; }
+
     /// <summary>Extra editor description for File, Gradient and CurveSet properties.</summary>
     public object? Spec { get; init; }
 
@@ -206,7 +213,10 @@ public sealed class EffectProperty
     public static EffectProperty Angle(string name, string display, double def, double min = -180, double max = 180)
         => new(name, display, EffectPropertyType.Angle, def, min, max, 1);
     public static EffectProperty Point(string name, string display, double x, double y)
-        => new(name, display, EffectPropertyType.Point, new PointD(x, y));
+        => Point(name, display, x, y, PointSpace.Normalized);
+    // A separate overload rather than an optional parameter, so plugins built against the four-argument form still load.
+    public static EffectProperty Point(string name, string display, double x, double y, PointSpace space)
+        => new(name, display, EffectPropertyType.Point, new PointD(x, y)) { PointSpace = space };
     public static EffectProperty Text(string name, string display, string def = "")
         => new(name, display, EffectPropertyType.String, def);
     /// <summary>A colour that starts as the current primary or secondary palette colour.</summary>
@@ -238,6 +248,17 @@ public sealed class EffectProperty
 }
 
 public readonly record struct PointD(double X, double Y);
+
+/// <summary>Coordinate space of a Point property; see <see cref="EffectProperty.PointSpace"/>.</summary>
+public enum PointSpace
+{
+    /// <summary>0..1 across the image.</summary>
+    Normalized,
+    /// <summary>-1..1 across the image, 0,0 at its centre.</summary>
+    Centered,
+    /// <summary>Not a position on the image: edited as plain numbers.</summary>
+    Free,
+}
 
 /// <summary>One document layer exposed to an effect: its pixels and the properties that affect compositing.</summary>
 public sealed class EffectLayerSource

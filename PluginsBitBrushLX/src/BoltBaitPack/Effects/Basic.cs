@@ -181,7 +181,7 @@ public sealed class PasteAlphaEffect : BoltEffect, IClipboardAwareEffect
     {
         Add(EffectProperty.Enum("Source", "Alpha source", 0, "Luminance", "Alpha"));
         Add(EffectProperty.Enum("Method", "Alpha becomes", 0, "Replace", "Minimum", "Multiply"));
-        Add(EffectProperty.Point("Placement", "Placement", 0, 0));
+        Add(EffectProperty.Point("Placement", "Placement", 0, 0, PointSpace.Centered));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.01, 10.0, 0.01));
         Add(EffectProperty.Bool("NearestNeighbor", "Nearest neighbour", false));
         Add(EffectProperty.Bool("Invert", "Invert", false));
@@ -233,7 +233,7 @@ public sealed class FillFromFileEffect : BoltEffect
     public FillFromFileEffect()
     {
         Add(EffectProperty.File("FileName", "Image file", ImageSpec));
-        Add(EffectProperty.Point("Placement", "Placement", 0, 0));
+        Add(EffectProperty.Point("Placement", "Placement", 0, 0, PointSpace.Centered));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.06, 16.0, 0.01));
         Add(EffectProperty.Bool("NearestNeighbor", "Nearest neighbour", false));
         Add(EffectProperty.Enum("Tiling", "Tiling", 0, "None", "Tiling", "Horizontal mirror", "Vertical mirror", "Both mirror"));
@@ -258,7 +258,7 @@ public sealed class FillFromClipboardEffect : BoltEffect, IClipboardAwareEffect
     public FillFromClipboardEffect()
     {
         Add(EffectProperty.File("ClipboardImage", "Image", ClipboardImageSpec));
-        Add(EffectProperty.Point("Placement", "Placement", 0, 0));
+        Add(EffectProperty.Point("Placement", "Placement", 0, 0, PointSpace.Centered));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.06, 16.0, 0.01));
         Add(EffectProperty.Bool("NearestNeighbor", "Nearest neighbour", false));
         Add(EffectProperty.Enum("Tiling", "Tiling", 0, "None", "Tiling", "Horizontal mirror", "Vertical mirror", "Both mirror"));
