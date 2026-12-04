@@ -613,6 +613,15 @@
     <Style Selector="ComboBoxItem TextBlock">
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
+    <!-- Menu-based drop-downs (size presets, zoom): combo-box sized, scrolling instead of spanning the screen. -->
+    <Style Selector="MenuFlyoutPresenter.dropdown-list">
+      <Setter Property="MaxHeight" Value="320"/>
+      <Setter Property="MinWidth" Value="72"/>
+    </Style>
+    <Style Selector="MenuFlyoutPresenter.dropdown-list MenuItem">
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
 
     <!-- Primary/secondary wells: a neutral mid-grey outline reads equally on black, white and either theme. -->
     <!-- Ring colour is set per colour in code (adaptive against the irradiation illusion); this is the fallback. -->

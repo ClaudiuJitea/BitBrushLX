@@ -605,6 +605,9 @@ public sealed class SegmentedSwitch : Border
     public event Action<int>? SelectionChanged;
     public int SelectedIndex { get; private set; }
 
+    // Lets the Border.segmented style (track background, padding, height) apply to this subclass.
+    protected override Type StyleKeyOverride => typeof(Border);
+
     public SegmentedSwitch(params string[] options)
     {
         Classes.Add("segmented");

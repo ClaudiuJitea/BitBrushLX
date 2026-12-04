@@ -90,9 +90,14 @@ public sealed class StudioNumberStepper : Border
             }
         };
         _input.LostFocus += (_, _) => CommitInput();
+        DragScrub.Attach(_input, () => _value, v => SetValue(v, notify: true), Increment);
 
         SetValue(value, notify: false);
     }
+
+    // Type selectors match the exact style key, so without this the Border.studio-pill
+    // style (background, outline, rounded corners) never reaches the stepper.
+    protected override Type StyleKeyOverride => typeof(Border);
 
     public double Minimum { get; }
     public double Maximum { get; }

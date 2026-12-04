@@ -269,10 +269,10 @@ public sealed class InteractiveEffectDialog : Window
             var box = new TextBox
             {
                 Text = _config.GetInt(number.PropertyName).ToString(CultureInfo.InvariantCulture),
-                Width = 40,
-                MinWidth = 40,
-                Height = 24,
-                MinHeight = 24,
+                Width = 44,
+                MinWidth = 44,
+                Height = 26,
+                MinHeight = 26,
                 FontSize = 12,
                 FontFamily = new FontFamily("monospace"),
                 TextAlignment = TextAlignment.Center,
@@ -295,6 +295,7 @@ public sealed class InteractiveEffectDialog : Window
                 SetNumber(int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : _config.GetInt(setting.PropertyName));
                 e.Handled = true;
             };
+            DragScrub.Attach(box, () => _config.GetInt(setting.PropertyName), v => SetNumber((int)Math.Round(v)), 1);
             row.Children.Add(Group(row.Children.Count > 0 ? Divider() : null, Label(number.Label),
                 ToolbarButton(setting.DecreaseIconId ?? "minus", setting.DecreaseTip, () => SetNumber(_config.GetInt(setting.PropertyName) - 1)),
                 box,
@@ -386,15 +387,14 @@ public sealed class InteractiveEffectDialog : Window
         };
         zoomLabel = zoomButton;
         ToolTip.SetTip(zoomButton, "Zoom");
-        var zoomFlyout = new MenuFlyout();
+        var zoomFlyout = DropDownFlyout();
         foreach (double factor in ToolEffectCanvas.ZoomFactors)
         {
             var item = new MenuItem { Header = FormatZoom(factor) };
             item.Click += (_, _) => _canvas.SetZoom(factor);
             zoomFlyout.Items.Add(item);
         }
-        FlyoutBase.SetAttachedFlyout(zoomButton, zoomFlyout);
-        zoomButton.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(zoomButton);
+        zoomButton.Click += (_, _) => zoomFlyout.ShowAt(zoomButton);
         row.Children.Add(Group(Divider(), zoomOut, zoomButton, zoomIn));
 
         return new Border
@@ -409,15 +409,22 @@ public sealed class InteractiveEffectDialog : Window
 
     private Control BuildSizeField(ToolEffectSizeSetting size)
     {
+        // One pill holds the value and its chevron, like a combo box, and the preset list
+        // drops from the pill's left edge rather than from the 16px arrow.
+        var pill = new Border
+        {
+            Classes = { "studio-pill" },
+            Width = 66,
+            Height = 26,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         var dropdown = new Button
         {
-            Width = 16,
-            MinWidth = 16,
+            Classes = { "stepper-btn" },
+            Width = 20,
+            MinWidth = 20,
             Height = 24,
             MinHeight = 24,
-            Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
             Content = new Avalonia.Controls.Shapes.Path
             {
                 Data = Geometry.Parse("M0,0 L4,4 L8,0"),
@@ -428,28 +435,21 @@ public sealed class InteractiveEffectDialog : Window
             },
         };
         ToolTip.SetTip(dropdown, "Brush size presets");
-        var flyout = new MenuFlyout();
+        var flyout = DropDownFlyout();
         foreach (int preset in size.Presets)
         {
             var item = new MenuItem { Header = preset.ToString(CultureInfo.InvariantCulture) };
             item.Click += (_, _) => SetSizeText(preset);
             flyout.Items.Add(item);
         }
-        FlyoutBase.SetAttachedFlyout(dropdown, flyout);
-        dropdown.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(dropdown);
+        dropdown.Click += (_, _) => flyout.ShowAt(pill);
 
-        var grid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("46,16"),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        _sizeBox.Classes.Add("stepper-input");
         _sizeBox.Text = _config.GetInt(size.PropertyName).ToString(CultureInfo.InvariantCulture);
         _sizeBox.FontSize = 12;
         _sizeBox.FontFamily = new FontFamily("monospace");
         _sizeBox.TextAlignment = TextAlignment.Center;
-        _sizeBox.Height = 24;
-        _sizeBox.MinHeight = 24;
-        _sizeBox.Padding = new Thickness(2, 0);
+        _sizeBox.VerticalAlignment = VerticalAlignment.Center;
         _sizeBox.VerticalContentAlignment = VerticalAlignment.Center;
         _sizeBox.TextChanged += (_, _) => SizeTextChanged();
         _sizeBox.LostFocus += (_, _) => CommitSizeText();
@@ -461,11 +461,23 @@ public sealed class InteractiveEffectDialog : Window
                 e.Handled = true;
             }
         };
+        DragScrub.Attach(_sizeBox, () => _config.GetInt(size.PropertyName), v => SetSizeText(Math.Clamp((int)Math.Round(v), 2, 1500)), 1);
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,20") };
         Grid.SetColumn(_sizeBox, 0);
         Grid.SetColumn(dropdown, 1);
         grid.Children.Add(_sizeBox);
         grid.Children.Add(dropdown);
-        return grid;
+        pill.Child = grid;
+        return pill;
+    }
+
+    /// <summary>A menu that drops below its anchor, left edges aligned, and scrolls past a fixed height.</summary>
+    private static MenuFlyout DropDownFlyout()
+    {
+        var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        flyout.FlyoutPresenterClasses.Add("dropdown-list");
+        return flyout;
     }
 
     private Control BuildPalette()

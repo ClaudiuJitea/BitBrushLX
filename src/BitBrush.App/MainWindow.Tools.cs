@@ -451,9 +451,10 @@ public sealed partial class MainWindow
         var display = new TextBlock
         {
             Text = format(value),
-            FontSize = 11,
-            Width = 36,
-            TextAlignment = TextAlignment.Right,
+            FontSize = 11.5,
+            // Fixed width keeps the bar from shifting as the value changes; left-aligned so it sits beside the slider.
+            Width = 34,
+            TextAlignment = TextAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Opacity = 0.88,
         };
