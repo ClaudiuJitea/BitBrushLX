@@ -34,6 +34,11 @@ public sealed class AppSettings
     public string DefaultResampling { get; set; } = "AdaptiveBestQuality";
     public WindowPlacement Window { get; set; } = new();
     public bool ShowRulersDefault { get; set; } = true;
+    /// <summary>Check GitHub for a newer release on startup, at most once a day.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheckUtc { get; set; }
+    /// <summary>A release the user chose to skip; the startup check stays quiet about it (a manual check does not).</summary>
+    public string? SkippedUpdateVersion { get; set; }
 }
 
 public sealed class SettingsService

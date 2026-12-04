@@ -136,6 +136,88 @@ public static class ToolIcons
                 c.Add(StrokePath("M 8 12 V 5.6 A 1.5 1.5 0 0 1 11 5.6 V 11 M 11 10.4 V 4 A 1.5 1.5 0 0 1 14 4 V 10.4 M 14 10.4 V 5.6 A 1.5 1.5 0 0 1 17 5.6 V 12 M 17 9.2 A 1.5 1.5 0 0 1 20 9.2 V 14 C 20 18.4 17 21 13 21 C 10.5 21 9 20.2 7.5 18.6 L 4.3 15.2 A 1.6 1.6 0 0 1 6.6 13 L 8 14.4 V 12", T));
                 break;
 
+            // Canvas-tool effects (Liquify, Twist, Smudge, Splatter, Grid Warp). Same grid and weights as the tools.
+            case "warp-push":
+                c.Add(SoftEllipse(9, 12, 5.5, 5.5));
+                c.Add(StrokeCircle(9, 12, 5.5, T));
+                c.Add(AccentStrokePath("M 13 12 H 21 M 17.5 8.5 L 21 12 L 17.5 15.5", T));
+                break;
+
+            case "warp-twist-left":
+                // Counter-clockwise turn around a soft centre.
+                c.Add(SoftEllipse(12, 12, 3, 3));
+                c.Add(StrokeCircle(12, 12, 3, T));
+                c.Add(StrokePath("M 16.95 7.05 A 7 7 0 1 0 19 12", T));
+                c.Add(AccentStrokePath("M 16.6 13.6 L 19 11.2 L 21.4 13.6", T));
+                break;
+
+            case "warp-twist-right":
+                // Clockwise turn around a soft centre.
+                c.Add(SoftEllipse(12, 12, 3, 3));
+                c.Add(StrokeCircle(12, 12, 3, T));
+                c.Add(StrokePath("M 7.05 7.05 A 7 7 0 1 1 5 12", T));
+                c.Add(AccentStrokePath("M 2.6 13.6 L 5 11.2 L 7.4 13.6", T));
+                break;
+
+            case "warp-bloat":
+                c.Add(SoftEllipse(12, 12, 4, 4));
+                c.Add(StrokeCircle(12, 12, 4, T));
+                c.Add(AccentStrokePath("M 12 6 V 2.5 M 10.2 4.2 L 12 2.5 L 13.8 4.2 M 12 18 V 21.5 M 10.2 19.8 L 12 21.5 L 13.8 19.8 M 6 12 H 2.5 M 4.2 10.2 L 2.5 12 L 4.2 13.8 M 18 12 H 21.5 M 19.8 10.2 L 21.5 12 L 19.8 13.8", 1.6));
+                break;
+
+            case "warp-pucker":
+                c.Add(SoftEllipse(12, 12, 2.6, 2.6));
+                c.Add(StrokeCircle(12, 12, 2.6, T));
+                c.Add(AccentStrokePath("M 12 2.5 V 7 M 10.2 5.3 L 12 7 L 13.8 5.3 M 12 21.5 V 17 M 10.2 18.7 L 12 17 L 13.8 18.7 M 2.5 12 H 7 M 5.3 10.2 L 7 12 L 5.3 13.8 M 21.5 12 H 17 M 18.7 10.2 L 17 12 L 18.7 13.8", 1.6));
+                break;
+
+            case "warp-reconstruct":
+                c.Add(StrokePath("M 5 12 A 7 7 0 1 0 7.1 7 M 7.4 3.2 V 7.2 H 3.4", T));
+                c.Add(AccentStrokePath("M 9.5 12 H 14.5 M 12 9.5 V 14.5", T));
+                break;
+
+            case "warp-freeze":
+                c.Add(StrokePath("M 12 3 V 21 M 4.2 7.5 L 19.8 16.5 M 4.2 16.5 L 19.8 7.5 M 9.8 4.6 L 12 6.6 L 14.2 4.6 M 9.8 19.4 L 12 17.4 L 14.2 19.4", T));
+                c.Add(AccentDot(12, 12, 2.2));
+                break;
+
+            case "warp-thaw":
+                c.Add(StrokePath("M 12 3 V 10 M 4.2 7.5 L 10 10.8 M 19.8 7.5 L 14 10.8 M 9.8 4.6 L 12 6.6 L 14.2 4.6", T));
+                c.Add(AccentPath("M 12 12.5 C 13.6 14.6 15 16.3 15 17.8 A 3 3 0 0 1 9 17.8 C 9 16.3 10.4 14.6 12 12.5 Z"));
+                break;
+
+            case "smudge":
+                c.Add(SoftPath("M 3.5 17 C 7 13.5 11 19.5 14.5 15.5 C 16.5 13.2 18.5 13.8 20.5 15 V 19 C 18.5 17.8 16.8 17.6 15.2 19.2 C 11 23 7.2 16.8 3.5 20.5 Z"));
+                c.Add(StrokePath("M 3.5 17 C 7 13.5 11 19.5 14.5 15.5 C 16.5 13.2 18.5 13.8 20.5 15", T));
+                c.Add(AccentStrokePath("M 9 10.5 L 15.5 4 A 1.8 1.8 0 0 1 18 6.5 L 11.5 13 C 10.5 14 8 14 7.5 13.5 C 7 13 7 11.5 9 10.5 Z", T));
+                break;
+
+            case "brush-soft":
+                c.Add(SoftEllipse(12, 12, 8.5, 8.5));
+                c.Add(DashedEllipse(12, 12, 8.5, 8.5, 1.4));
+                c.Add(AccentDot(12, 12, 4.2));
+                break;
+
+            case "brush-image":
+                c.Add(StrokeRect(4, 4, 16, 16, 2.5, T));
+                c.Add(AccentPath("M 6.5 17.5 L 10.5 12 L 13.2 15.2 L 15 13 L 17.5 17.5 Z"));
+                c.Add(AccentDot(15, 8.5, 1.6));
+                break;
+
+            case "splatter":
+                c.Add(AccentPath("M 9 6.5 C 12.6 5.6 15.2 8.4 14.4 11.6 C 13.8 14.4 10.4 15.6 8 14.2 C 5.4 12.6 5.6 7.4 9 6.5 Z"));
+                c.Add(StrokePath("M 14.4 11.6 C 16.4 13.4 18.8 15.4 20.5 18.5", T));
+                c.Add(FillDot(18.5, 6.2, 1.6));
+                c.Add(FillDot(4.6, 17.6, 1.4));
+                c.Add(FillDot(11.2, 19.4, 1.9));
+                c.Add(FillDot(20, 11, 1.1));
+                break;
+
+            case "grid-warp":
+                c.Add(StrokePath("M 3.5 4 C 9 6 15 2 20.5 4 M 3.5 12 C 9 14.5 15 9.5 20.5 12 M 3.5 20 C 9 22 15 18 20.5 20 M 3.5 4 C 5.5 9 1.5 15 3.5 20 M 12 4 C 14.5 9 9.5 15 12 20 M 20.5 4 C 22.5 9 18.5 15 20.5 20", 1.5));
+                c.Add(AccentDot(12, 12, 2.4));
+                break;
+
             default:
                 c.Add(StrokePath("M 5 12 H 19 M 12 5 V 19", 2.0));
                 break;
@@ -206,6 +288,29 @@ public static class ToolIcons
                 c.Add(AccentDot(8.3, 9.6, 1.7));
                 c.Add(FillDot(12.2, 7.6, 1.6));
                 c.Add(FillDot(16, 10.2, 1.6));
+                break;
+            case "open":
+                c.Add(StrokePath("M 3.5 18.5 V 6 A 1.5 1.5 0 0 1 5 4.5 H 9.5 L 11.5 7 H 18.5 A 1.5 1.5 0 0 1 20 8.5 V 10 M 3.5 18.5 L 6.3 11.4 A 1.5 1.5 0 0 1 7.7 10.5 H 20.6 A 1 1 0 0 1 21.5 11.9 L 19 18.5 Z", A));
+                break;
+            case "save":
+                c.Add(StrokePath("M 4 6 A 2 2 0 0 1 6 4 H 16.5 L 20 7.5 V 18 A 2 2 0 0 1 18 20 H 6 A 2 2 0 0 1 4 18 Z M 8 4 V 8.5 H 15 V 4 M 7.5 20 V 14 H 16.5 V 20", A));
+                break;
+            case "curve-spline":
+                c.Add(StrokePath("M 4 20 C 9 20 9 4 20 4", A));
+                break;
+            case "curve-linear":
+                c.Add(StrokePath("M 4 20 L 10 11 L 14 14 L 20 4", A));
+                break;
+            case "curve-pencil":
+                c.Add(StrokePath("M 4.5 15.5 L 14.5 5.5 A 2 2 0 0 1 17.3 5.5 L 18.5 6.7 A 2 2 0 0 1 18.5 9.5 L 8.5 19.5 L 4 20 Z M 12.5 7.5 L 16.5 11.5", A));
+                break;
+            case "grid-fewer":
+                c.Add(StrokeRect(3.5, 3.5, 17, 17, 2, A));
+                c.Add(StrokePath("M 12 3.5 V 20.5 M 3.5 12 H 20.5", A));
+                break;
+            case "grid-more":
+                c.Add(StrokeRect(3.5, 3.5, 17, 17, 2, A));
+                c.Add(StrokePath("M 9.2 3.5 V 20.5 M 14.8 3.5 V 20.5 M 3.5 9.2 H 20.5 M 3.5 14.8 H 20.5", 1.5));
                 break;
             case "undo":
                 c.Add(StrokePath("M 9 13.5 L 4 8.5 L 9 3.5 M 4 8.5 H 14.5 A 5.5 5.5 0 0 1 14.5 19.5 H 11", A));

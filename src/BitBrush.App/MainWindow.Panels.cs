@@ -513,7 +513,83 @@ public sealed partial class MainWindow
         App.ApplyTheme(light ? "Dark" : "Light");
     }
 
+    /// <summary>History height the user chose (default or splitter drag); the live height may be smaller on short windows.</summary>
     private GridLength _historyHeight = new(190);
+
+    // Smallest useful heights for expanded inspector cards: Layers keeps its header, one row and its footer,
+    // History its header and a few steps. Colors gives up height first and scrolls its body.
+    private const double LayersMinHeight = 132;
+    private const double HistoryMinHeight = 90;
+    private const double ColorsMinHeight = 160;
+    private const double ColorsMaxHeight = 590;
+
+    private void InitializeInspectorLayout()
+    {
+        InspectorGrid.SizeChanged += (_, _) => UpdateInspectorLayout();
+        ColorsPanel.SizeChanged += (_, _) => UpdateInspectorLayout();
+        InspectorSplitter.DragCompleted += (_, _) =>
+        {
+            var height = InspectorGrid.RowDefinitions[4].Height;
+            if (height.IsAbsolute) _historyHeight = height;
+            UpdateInspectorLayout();
+        };
+    }
+
+    private void QueueInspectorLayout()
+        => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateInspectorLayout, Avalonia.Threading.DispatcherPriority.Background);
+
+    /// <summary>
+    /// Fits the inspector cards into the available height. The Colors card sits in an Auto row and the History card in
+    /// a fixed one, so without this a short window gives Colors its full height, squeezes Layers to nothing and pushes
+    /// History under the status bar.
+    /// </summary>
+    private void UpdateInspectorLayout()
+    {
+        double available = InspectorGrid.Bounds.Height;
+        if (available <= 0) return;
+
+        var rows = InspectorGrid.RowDefinitions;
+        bool layersOpen = LayersPanel.IsVisible && LayerList.IsVisible;
+        bool historyOpen = HistoryPanel.IsVisible && HistoryList.IsVisible;
+        InspectorSplitter.IsVisible = layersOpen && historyOpen;
+
+        double fixedSpace = rows[1].Height.Value + (InspectorSplitter.IsVisible ? InspectorSplitter.Height : 0);
+        double layersNeed = !LayersPanel.IsVisible ? 0 : layersOpen ? LayersMinHeight : LayersPanel.DesiredSize.Height;
+        double historyNeed = !HistoryPanel.IsVisible ? 0 : historyOpen ? HistoryMinHeight : HistoryPanel.DesiredSize.Height;
+
+        double colorsCap = Math.Clamp(available - fixedSpace - layersNeed - historyNeed, ColorsMinHeight, ColorsMaxHeight);
+        if (ColorsPanel.MaxHeight != colorsCap)
+        {
+            ColorsPanel.MaxHeight = colorsCap;
+            QueueInspectorLayout(); // History's share depends on the Colors height this cap produces.
+        }
+
+        rows[2].MinHeight = layersOpen ? LayersMinHeight : 0;
+
+        if (historyOpen && rows[4].Height.IsAbsolute)
+        {
+            // Desired, not actual, height: the actual one is already squeezed when the cards overflow.
+            double colors = ColorsPanel.IsVisible ? Math.Min(colorsCap, ColorsPanel.DesiredSize.Height) : 0;
+            double room = available - fixedSpace - colors - layersNeed;
+            double height = Math.Max(HistoryMinHeight, Math.Min(_historyHeight.Value, room));
+            if (rows[4].Height.Value != height) rows[4].Height = new GridLength(height);
+        }
+    }
+
+    /// <summary>
+    /// Lets the plain mouse wheel scroll a horizontal strip (options bar, tab strip) whose scrollbar is hidden.
+    /// The handler sits on the strip's content, so controls that use the wheel themselves (sliders) still get it first.
+    /// </summary>
+    private static void EnableWheelHorizontalScroll(Control content, ScrollViewer viewer)
+    {
+        content.PointerWheelChanged += (_, e) =>
+        {
+            if (e.Handled || e.Delta.Y == 0 || viewer.Extent.Width <= viewer.Viewport.Width) return;
+            double max = viewer.Extent.Width - viewer.Viewport.Width;
+            viewer.Offset = viewer.Offset.WithX(Math.Clamp(viewer.Offset.X - e.Delta.Y * 48, 0, max));
+            e.Handled = true;
+        };
+    }
 
     /// <summary>Collapse/expand an inspector card from its header; collapsed cards give their space to the others.</summary>
     private void PanelHeader_Click(object? sender, RoutedEventArgs e)
@@ -535,12 +611,12 @@ public sealed partial class MainWindow
                 rows[4].Height = collapse ? new GridLength(1, GridUnitType.Star) : _historyHeight;
                 break;
             case "history":
-                if (collapse && rows[4].Height.IsAbsolute) _historyHeight = rows[4].Height;
                 HistoryList.IsVisible = !collapse;
                 rows[4].Height = collapse ? GridLength.Auto : (LayerList.IsVisible ? _historyHeight : new GridLength(1, GridUnitType.Star));
                 break;
         }
         InspectorSplitter.IsVisible = LayerList.IsVisible && HistoryList.IsVisible;
+        QueueInspectorLayout();
     }
 
     private void ToggleToolsPanel_Click(object? sender, RoutedEventArgs e)
@@ -550,17 +626,20 @@ public sealed partial class MainWindow
     {
         HistoryPanel.IsVisible = !HistoryPanel.IsVisible;
         RightPanel.IsVisible = ColorsPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
+        QueueInspectorLayout();
     }
 
     private void ToggleLayersPanel_Click(object? sender, RoutedEventArgs e)
     {
         LayersPanel.IsVisible = !LayersPanel.IsVisible;
         RightPanel.IsVisible = ColorsPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
+        QueueInspectorLayout();
     }
 
     private void ToggleColorsPanel_Click(object? sender, RoutedEventArgs e)
     {
         ColorsPanel.IsVisible = !ColorsPanel.IsVisible;
         RightPanel.IsVisible = ColorsPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
+        QueueInspectorLayout();
     }
 }

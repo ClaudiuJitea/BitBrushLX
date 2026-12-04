@@ -66,6 +66,8 @@
             <MenuItem Header="_Erase Selection" Click="EraseSelection_Click"/>
             <MenuItem Header="_Fill Selection" Click="FillSelection_Click"/>
             <MenuItem Header="Cro_p to Selection" InputGesture="Ctrl+Shift+X" Click="CropToSelection_Click"/>
+            <Separator/>
+            <MenuItem Header="Se_ttings..." Click="Settings_Click"/>
           </MenuItem>
           <MenuItem Header="_View">
             <MenuItem Header="Zoom _In" Click="ZoomIn_Click"/>
@@ -129,11 +131,12 @@
             <MenuItem Header="_Next Image" InputGesture="Ctrl+Tab" Click="NextImage_Click"/>
             <MenuItem Header="_Previous Image" InputGesture="Ctrl+Shift+Tab" Click="PreviousImage_Click"/>
           </MenuItem>
-          <MenuItem Header="Se_ttings" Click="Settings_Click"/>
           <MenuItem Header="_Help">
             <MenuItem Header="_About" Click="About_Click"/>
             <MenuItem Header="_Documentation" Click="Documentation_Click"/>
             <MenuItem Header="_Plugins" Click="Plugins_Click"/>
+            <Separator/>
+            <MenuItem Header="Check for _Updates..." Click="CheckForUpdates_Click"/>
           </MenuItem>
         </Menu>
       </Grid>
@@ -142,8 +145,8 @@
     <!-- Document Tab Strip -->
     <Border Grid.Row="1" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,4,8,0">
       <Grid ColumnDefinitions="*,Auto">
-        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
+        <ScrollViewer x:Name="TabStripScroller" Grid.Column="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="TabStripContent" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
             <StackPanel x:Name="TabStrip" Orientation="Horizontal" Spacing="2"/>
             <Button x:Name="NewTabButton" Classes="icon-btn" Width="28" Height="28" Margin="4,0,0,2" ToolTip.Tip="New image (Ctrl+N)" Click="New_Click"/>
           </StackPanel>
@@ -155,7 +158,7 @@
     <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
       <!-- Left Tool Dock -->
       <Border x:Name="ToolsPanel" Grid.Column="0" Width="52" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="ToolButtons" Margin="7,8" Spacing="3"/>
         </ScrollViewer>
       </Border>
@@ -163,7 +166,7 @@
       <!-- Center Options Bar + Canvas -->
       <Grid Grid.Column="1" RowDefinitions="Auto,*">
         <Border Grid.Row="0" Background="{DynamicResource StudioBg2}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" MinHeight="42">
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <ScrollViewer x:Name="OptionsBarScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
             <StackPanel x:Name="OptionsBar" Orientation="Horizontal" Margin="10,4" Spacing="8" VerticalAlignment="Center"/>
           </ScrollViewer>
         </Border>
@@ -189,7 +192,7 @@
       <Border x:Name="RightPanel" Grid.Column="2" Width="312" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1,0,0,0" Padding="8">
         <Grid x:Name="InspectorGrid" RowDefinitions="Auto,8,*,Auto,190">
           <!-- Colors -->
-          <Border x:Name="ColorsPanel" Grid.Row="0" Classes="panel-card" MaxHeight="590">
+          <Border x:Name="ColorsPanel" Grid.Row="0" Classes="panel-card">
             <DockPanel>
               <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,8,2">
                 <Button x:Name="ColorsHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="colors">
@@ -204,8 +207,9 @@
                   <Button x:Name="ResetColorsButton" Classes="icon-btn" ToolTip.Tip="Reset to black and white (D)" Click="ResetColors_Click"/>
                 </StackPanel>
               </Grid>
-              <ScrollViewer x:Name="ColorsBody" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,4,12,12">
-                <StackPanel Spacing="10">
+              <ScrollViewer x:Name="ColorsBody" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <!-- Padding lives on the content: ScrollViewer.Padding is left out of the viewer's desired height, which clipped the last swatch row. -->
+                <StackPanel Spacing="10" Margin="12,4,12,12">
                   <Grid ColumnDefinitions="Auto,*">
                     <!-- Overlapping primary/secondary wells: identical 29×29 squares with the same crisp 1 px ring. The
                          front well sits in a 2 px cut-out of the panel colour, invisible on the panel and giving a

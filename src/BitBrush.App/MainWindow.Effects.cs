@@ -20,12 +20,44 @@ public sealed partial class MainWindow
         FinalizePendingTool();
         if (_active is null) return;
         var vm = _active;
+        // Effects that default to the palette colours (Outline Object, Gradient Bars…) read them here.
+        EffectEnvironment.PrimaryColor = vm.Context.PrimaryColor;
+        EffectEnvironment.SecondaryColor = vm.Context.SecondaryColor;
         var doc = vm.Document;
         var layer = doc.ActiveLayer;
         var selection = doc.Selection.IsEmpty ? null : doc.Selection.Clone();
         // The layer's own surface is used for the on-canvas preview, so the effect works from a private copy.
         var original = layer.Surface.Clone();
         var previewed = RectI.Empty;
+
+        // Interactive tools (Liquify and friends) are painted on a canvas instead of configured by
+        // sliders, so they get their own dialog and produce their final image directly.
+        if (effect is IInteractiveEffect interactive)
+        {
+            var toolDialog = new InteractiveEffectDialog(interactive, original, selection);
+            bool toolOk = await toolDialog.ShowDialog<bool>(this);
+            var warped = toolOk ? toolDialog.TakeResult() : null;
+            original.Dispose();
+            if (!toolOk || warped is null)
+            {
+                StatusMessage.Text = $"{effect.Name} cancelled.";
+                return;
+            }
+            if (selection is not null)
+            {
+                var masked = new Surface(layer.Surface.Width, layer.Surface.Height);
+                masked.CopyFrom(layer.Surface);
+                EffectRenderer.ApplyMasked(masked, warped, selection);
+                warped.Dispose();
+                warped = masked;
+            }
+            // There is no pointer stroke to replay, so do not offer "Repeat last effect".
+            _lastEffect = null;
+            _lastConfig = null;
+            BuildDynamicMenus();
+            CommitEffectResult(vm, layer, effect.Name, warped);
+            return;
+        }
 
         void ShowOnCanvas(Surface? result, RectI region)
         {

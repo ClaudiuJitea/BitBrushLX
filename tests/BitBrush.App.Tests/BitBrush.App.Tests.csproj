@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\BitBrush.App\BitBrush.App.csproj" />
     <ProjectReference Include="..\..\samples\BitBrush.SamplePlugin\BitBrush.SamplePlugin.csproj" />
+    <ProjectReference Include="..\..\plugins\Liquify\Liquify.csproj" />
   </ItemGroup>
 </Project>

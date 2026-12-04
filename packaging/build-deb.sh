@@ -22,6 +22,13 @@ mkdir -p "$STAGE/DEBIAN" "$STAGE/opt/$PKG" "$STAGE/usr/bin" \
 dotnet publish "$ROOT/src/BitBrush.App/BitBrush.App.csproj" -c Release -r "$RID" --self-contained true \
   -p:PublishReadyToRun=true -p:DebugType=none -p:Version="$VERSION" -o "$STAGE/opt/$PKG"
 
+# Bundled plugin ports (if they have been built). The app also loads per-user plugins from
+# ~/.local/share/BitBrushLX/Effects; bundled copies make a fresh install complete.
+mkdir -p "$STAGE/opt/$PKG/Effects"
+for dll in "$ROOT"/plugins/*/bin/Release/net10.0/BitBrush.Plugins.Ports.*.dll; do
+  [ -e "$dll" ] && install -m 644 "$dll" "$STAGE/opt/$PKG/Effects/"
+done
+
 # Optional LTTng tracing hook; it needs liblttng-ust, which desktops don't have and the app never uses.
 rm -f "$STAGE/opt/$PKG/libcoreclrtraceptprovider.so"
 

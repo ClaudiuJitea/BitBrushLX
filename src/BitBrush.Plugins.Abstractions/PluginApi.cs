@@ -49,18 +49,19 @@ public sealed class PluginLoader
     public PluginLoadResult LoadFromDirectories(IEnumerable<string> directories)
     {
         var result = new PluginLoadResult();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var directory in directories)
         {
             if (!Directory.Exists(directory)) continue;
             foreach (var file in Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly))
             {
-                LoadAssembly(file, result);
+                LoadAssembly(file, result, seen);
             }
         }
         return result;
     }
 
-    private void LoadAssembly(string path, PluginLoadResult result)
+    private void LoadAssembly(string path, PluginLoadResult result, HashSet<string> seen)
     {
         try
         {
@@ -73,7 +74,9 @@ public sealed class PluginLoader
                 if (type.IsAbstract || !typeof(IBitBrushPlugin).IsAssignableFrom(type)) continue;
                 if (Activator.CreateInstance(type) is IBitBrushPlugin plugin)
                 {
-                    result.Plugins.Add(plugin);
+                    // The same plugin can be present in both the bundled and the per-user folder.
+                    // The first copy wins, so Help > Plugins does not list it twice.
+                    if (seen.Add(plugin.Id)) result.Plugins.Add(plugin);
                     found = true;
                 }
             }

@@ -2,6 +2,28 @@
   <Folder Name="/bench/">
     <Project Path="bench/BitBrush.Bench/BitBrush.Bench.csproj" />
   </Folder>
+  <Folder Name="/plugins/">
+    <Project Path="plugins/Stitch/Stitch.csproj" />
+    <Project Path="plugins/Trail/Trail.csproj" />
+    <Project Path="plugins/PixelatePlus/PixelatePlus.csproj" />
+    <Project Path="plugins/Film/Film.csproj" />
+    <Project Path="plugins/OutlineObject/OutlineObject.csproj" />
+    <Project Path="plugins/Jitter/Jitter.csproj" />
+    <Project Path="plugins/BordersNShapes/BordersNShapes.csproj" />
+    <Project Path="plugins/GradientBars/GradientBars.csproj" />
+    <Project Path="plugins/GradientBlocks/GradientBlocks.csproj" />
+    <Project Path="plugins/GradientGrid/GradientGrid.csproj" />
+    <Project Path="plugins/GradientMapping/GradientMapping.csproj" />
+    <Project Path="plugins/GridWarp/GridWarp.csproj" />
+    <Project Path="plugins/RandomEffect/RandomEffect.csproj" />
+    <Project Path="plugins/RandomShapeFill/RandomShapeFill.csproj" />
+    <Project Path="plugins/ColorMatch/ColorMatch.csproj" />
+    <Project Path="plugins/Splatter/Splatter.csproj" />
+    <Project Path="plugins/Twist/Twist.csproj" />
+    <Project Path="plugins/CurvesPlus/CurvesPlus.csproj" />
+    <Project Path="plugins/Liquify/Liquify.csproj" />
+    <Project Path="plugins/Smudge/Smudge.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/BitBrush.SamplePlugin/BitBrush.SamplePlugin.csproj" />
   </Folder>

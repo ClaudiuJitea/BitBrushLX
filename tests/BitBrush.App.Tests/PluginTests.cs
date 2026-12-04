@@ -25,3 +25,27 @@ public sealed class PluginTests
         Assert.Empty(result.Errors);
     }
 }
+
+public sealed class PluginDeduplicationTests
+{
+    [Fact]
+    public void PluginLoader_DoesNotListTheSamePluginTwice()
+    {
+        string first = Directory.CreateTempSubdirectory("bitbrush-plugin-a-").FullName;
+        string second = Directory.CreateTempSubdirectory("bitbrush-plugin-b-").FullName;
+        try
+        {
+            string source = typeof(SampleEffectPlugin).Assembly.Location;
+            File.Copy(source, Path.Combine(first, Path.GetFileName(source)));
+            File.Copy(source, Path.Combine(second, Path.GetFileName(source)));
+            var result = new PluginLoader().LoadFromDirectories(new[] { first, second });
+            Assert.Empty(result.Errors);
+            Assert.Single(result.Plugins);
+        }
+        finally
+        {
+            Directory.Delete(first, recursive: true);
+            Directory.Delete(second, recursive: true);
+        }
+    }
+}

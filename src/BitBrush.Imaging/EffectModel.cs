@@ -13,7 +13,147 @@ public enum EffectPropertyType
     Angle,
     Point,
     String,
+    /// <summary>A file path chosen with a Browse button. <see cref="EffectProperty.Spec"/> may hold a <see cref="EffectFileSpec"/>.</summary>
+    File,
+    /// <summary>A multi-stop colour gradient (<see cref="EffectGradient"/>). Spec may hold an <see cref="EffectGradientSpec"/>.</summary>
+    Gradient,
+    /// <summary>A set of transfer curves (<see cref="EffectCurveSet"/>). Spec must hold an <see cref="EffectCurveSetSpec"/>.</summary>
+    CurveSet,
+    /// <summary>A push button. The value is an int that the host increments on every click.</summary>
+    Action,
 }
+
+/// <summary>Palette colour a property takes its initial value from when a config is created.</summary>
+public enum PaletteColor
+{
+    None,
+    Primary,
+    Secondary,
+}
+
+/// <summary>
+/// Application state effects may read: the current palette colours. The host keeps these up to date; effect
+/// configs created by <see cref="EffectConfig"/> use them for properties declared with a <see cref="PaletteColor"/>.
+/// </summary>
+public static class EffectEnvironment
+{
+    public static ColorBgra PrimaryColor { get; set; } = ColorBgra.Black;
+    public static ColorBgra SecondaryColor { get; set; } = ColorBgra.White;
+
+    public static ColorBgra Get(PaletteColor which) => which switch
+    {
+        PaletteColor.Primary => PrimaryColor,
+        PaletteColor.Secondary => SecondaryColor,
+        _ => ColorBgra.Black,
+    };
+}
+
+/// <summary>File-type filter for a <see cref="EffectPropertyType.File"/> property.</summary>
+public sealed record EffectFileSpec(string Description, IReadOnlyList<string> Patterns, bool AllowClipboard = false);
+
+public readonly record struct EffectGradientStop(double Position, ColorBgra Color);
+
+/// <summary>Immutable multi-stop gradient. Stops are kept sorted by position (0–1).</summary>
+public sealed class EffectGradient
+{
+    public EffectGradient(IEnumerable<EffectGradientStop> stops)
+    {
+        Stops = stops.OrderBy(s => s.Position).ToArray();
+    }
+
+    public IReadOnlyList<EffectGradientStop> Stops { get; }
+
+    public EffectGradient With(IEnumerable<EffectGradientStop> stops) => new(stops);
+
+    public static EffectGradient BlackToWhite { get; } = new(new[] { new EffectGradientStop(0, ColorBgra.Black), new EffectGradientStop(1, ColorBgra.White) });
+
+    /// <summary>
+    /// Colour at <paramref name="position"/>, as pyrochild's Gradient.GetColor computes it: the nearest stops at
+    /// or below and at or above the position, mixed in linear light (sRGB gamma-correct), alpha mixed linearly.
+    /// </summary>
+    public ColorBgra GetColor(double position)
+    {
+        if (Stops.Count == 0) return ColorBgra.Transparent;
+        int lo = 0, hi = Stops.Count - 1;
+        for (int i = 0; i < Stops.Count; i++)
+        {
+            if (Stops[i].Position <= position && Stops[i].Position >= Stops[lo].Position) lo = i;
+            if (Stops[i].Position >= position && Stops[i].Position <= Stops[hi].Position) hi = i;
+        }
+        if (Stops[lo].Position == Stops[hi].Position) return Stops[lo].Color;
+        return GammaBlend(Stops[lo].Color, Stops[hi].Color, (position - Stops[lo].Position) / (Stops[hi].Position - Stops[lo].Position));
+    }
+
+    /// <summary>pyrochild's ColorBgraBlender.Blend(ca, cb, double): colour channels mixed in linear light.</summary>
+    public static ColorBgra GammaBlend(ColorBgra ca, ColorBgra cb, double blend)
+    {
+        double inv = 1.0 - blend;
+        double r = SrgbToLinear[ca.R] * inv + SrgbToLinear[cb.R] * blend;
+        double g = SrgbToLinear[ca.G] * inv + SrgbToLinear[cb.G] * blend;
+        double b = SrgbToLinear[ca.B] * inv + SrgbToLinear[cb.B] * blend;
+        double a = ca.A * inv + cb.A * blend;
+        return new ColorBgra((byte)(0.5 + 255.0 * ToSrgbClamped(b)), (byte)(0.5 + 255.0 * ToSrgbClamped(g)), (byte)(0.5 + 255.0 * ToSrgbClamped(r)), (byte)(0.5 + a));
+    }
+
+    private static readonly double[] SrgbToLinear = Enumerable.Range(0, 256).Select(i =>
+    {
+        double v = i / 255.0;
+        return v <= 0.04045 ? v * 0.07739938080495357 : Math.Pow((v + 0.055) * 0.9478672985781991, 2.4);
+    }).ToArray();
+
+    private static double ToSrgbClamped(double linear)
+    {
+        if (linear < 0) return 0;
+        if (linear > 1) return 1;
+        return linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 5.0 / 12.0) - 0.055;
+    }
+}
+
+public sealed record EffectNamedGradient(string Name, EffectGradient Gradient);
+
+/// <summary>Presets offered by the gradient editor.</summary>
+public sealed record EffectGradientSpec(IReadOnlyList<EffectNamedGradient> Presets);
+
+public readonly record struct CurvePoint(int X, int Y);
+
+/// <summary>
+/// The state of a curves editor: which channel mode is active, how curves are drawn, the advanced-mode
+/// input/output channels and one sorted point list per channel of the active mode.
+/// </summary>
+public sealed class EffectCurveSet
+{
+    public EffectCurveSet(int mode, int drawMode, int inputChannel, int outputChannel, IEnumerable<IEnumerable<CurvePoint>> curves)
+    {
+        Mode = mode;
+        DrawMode = drawMode;
+        InputChannel = inputChannel;
+        OutputChannel = outputChannel;
+        Curves = curves.Select(c => (IReadOnlyList<CurvePoint>)c.OrderBy(p => p.X).ToArray()).ToArray();
+    }
+
+    public int Mode { get; }
+    public int DrawMode { get; }
+    public int InputChannel { get; }
+    public int OutputChannel { get; }
+    public IReadOnlyList<IReadOnlyList<CurvePoint>> Curves { get; }
+
+    public static IReadOnlyList<CurvePoint> Identity(int entries = 256) => new[] { new CurvePoint(0, 0), new CurvePoint(entries - 1, entries - 1) };
+}
+
+public sealed record EffectCurveChannel(string Name, ColorBgra Color);
+
+/// <summary>One channel mode of a curves editor, e.g. RGB with three curves. Advanced modes edit one curve that maps a chosen input channel to a chosen output channel.</summary>
+public sealed record EffectCurveMode(string Name, IReadOnlyList<EffectCurveChannel> Channels, bool Advanced = false);
+
+public sealed record EffectNamedCurveSet(string Name, EffectCurveSet Curves);
+
+/// <summary>Describes a <see cref="EffectPropertyType.CurveSet"/> editor.</summary>
+public sealed record EffectCurveSetSpec(
+    IReadOnlyList<EffectCurveMode> Modes,
+    IReadOnlyList<string> DrawModes,
+    IReadOnlyList<string> AdvancedChannels,
+    IReadOnlyList<EffectNamedCurveSet> Presets,
+    int Entries = 256);
 
 /// <summary>
 /// Typed effect property schema. Supported property kinds (Int32Property, DoubleProperty, BooleanProperty,
@@ -45,6 +185,12 @@ public sealed class EffectProperty
     public string[]? Choices { get; }
     public string? Units { get; }
 
+    /// <summary>When set, a Color property starts as that palette colour, and an Int property as its alpha.</summary>
+    public PaletteColor Palette { get; init; }
+
+    /// <summary>Extra editor description for File, Gradient and CurveSet properties.</summary>
+    public object? Spec { get; init; }
+
     public static EffectProperty Int(string name, string display, int def, int min, int max, string? units = null)
         => new(name, display, EffectPropertyType.Int, def, min, max, 1, null, units);
     public static EffectProperty Double(string name, string display, double def, double min, double max, double step = 0.01, string? units = null)
@@ -61,6 +207,24 @@ public sealed class EffectProperty
         => new(name, display, EffectPropertyType.Point, new PointD(x, y));
     public static EffectProperty Text(string name, string display, string def = "")
         => new(name, display, EffectPropertyType.String, def);
+    /// <summary>A colour that starts as the current primary or secondary palette colour.</summary>
+    public static EffectProperty PaletteColorProperty(string name, string display, PaletteColor palette)
+        => new(name, display, EffectPropertyType.Color, palette == PaletteColor.Secondary ? ColorBgra.White : ColorBgra.Black) { Palette = palette };
+    /// <summary>An 0–255 alpha value that starts as the alpha of the primary or secondary palette colour.</summary>
+    public static EffectProperty PaletteAlpha(string name, string display, PaletteColor palette)
+        => new(name, display, EffectPropertyType.Int, 255, 0, 255, 1) { Palette = palette };
+    /// <summary>A 0–1 alpha fraction that starts as the alpha of the primary or secondary palette colour.</summary>
+    public static EffectProperty PaletteAlphaFraction(string name, string display, PaletteColor palette)
+        => new(name, display, EffectPropertyType.Double, 1.0, 0, 1, 0.01) { Palette = palette };
+    public static EffectProperty File(string name, string display, EffectFileSpec spec)
+        => new(name, display, EffectPropertyType.File, string.Empty) { Spec = spec };
+    public static EffectProperty Gradient(string name, string display, EffectGradient def, EffectGradientSpec? spec = null)
+        => new(name, display, EffectPropertyType.Gradient, def) { Spec = spec };
+    public static EffectProperty CurveSet(string name, string display, EffectCurveSet def, EffectCurveSetSpec spec)
+        => new(name, display, EffectPropertyType.CurveSet, def) { Spec = spec };
+    /// <summary>A push button; the config value counts clicks, so an effect can re-roll on every press.</summary>
+    public static EffectProperty Action(string name, string display)
+        => new(name, display, EffectPropertyType.Action, 0, 0, int.MaxValue, 1);
 }
 
 public readonly record struct PointD(double X, double Y);
@@ -71,7 +235,20 @@ public sealed class EffectConfig
 
     public EffectConfig(IEnumerable<EffectProperty> properties)
     {
-        foreach (var p in properties) _values[p.Name] = p.DefaultValue;
+        foreach (var p in properties) _values[p.Name] = InitialValue(p);
+    }
+
+    /// <summary>The value a new config gives <paramref name="p"/>: its default, or the palette colour it follows.</summary>
+    public static object InitialValue(EffectProperty p)
+    {
+        if (p.Palette == PaletteColor.None) return p.DefaultValue;
+        var color = EffectEnvironment.Get(p.Palette);
+        return p.Type switch
+        {
+            EffectPropertyType.Int => (int)color.A,
+            EffectPropertyType.Double => color.A / 255.0,
+            _ => color,
+        };
     }
 
     public EffectConfig(EffectConfig other)
@@ -93,6 +270,8 @@ public sealed class EffectConfig
     public ColorBgra GetColor(string name) => (ColorBgra)this[name];
     public string GetString(string name) => Convert.ToString(this[name]) ?? string.Empty;
     public PointD GetPoint(string name) => (PointD)this[name];
+    public EffectGradient GetGradient(string name) => (EffectGradient)this[name];
+    public EffectCurveSet GetCurveSet(string name) => (EffectCurveSet)this[name];
     public T GetEnum<T>(string name) where T : struct, Enum
     {
         var v = this[name];
