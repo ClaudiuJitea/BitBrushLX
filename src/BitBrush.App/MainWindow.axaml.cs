@@ -385,11 +385,7 @@ public sealed partial class MainWindow : Window
             RecentMenu.Items.Add(clear);
         }
 
-        AdjustmentsMenu.Items.Clear();
-        foreach (var effect in EffectRegistry.Adjustments.OrderBy(e => e.Name))
-        {
-            AdjustmentsMenu.Items.Add(EffectMenuItem(effect));
-        }
+        BuildAdjustmentsMenu();
 
         EffectsMenu.Items.Clear();
         if (_lastEffect is not null && _lastConfig is not null)
@@ -436,6 +432,76 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Adjustments menu layout: sections divided by separators, in this order. An entry with a submenu
+    /// title collects its adjustments under that submenu. Adjustments not listed here (third-party
+    /// plugins) go to a final section, by name.
+    /// </summary>
+    private static readonly (string? Submenu, string[] Names)[][] AdjustmentLayout =
+    {
+        // Tone
+        new (string?, string[])[]
+        {
+            (null, new[] { "Auto-Level", "Brightness / Contrast", "Exposure", "Levels", "Curves", "Curves+", "Highlights / Shadows", "Combined Adjustments" }),
+        },
+        // Color
+        new (string?, string[])[]
+        {
+            (null, new[] { "Hue / Saturation", "Hue / Saturation+", "Color Balance", "Temperature / Tint", "Color Match", "Color Accent", "Gradient Mapping" }),
+        },
+        // Black and white, monochrome, duotone
+        new (string?, string[])[]
+        {
+            (null, new[] { "Black and White", "Black and White+", "Sepia" }),
+            ("Monochrome", new[] { "Grayscale on Colored Paper", "Monochrome Ink on Paper", "Monochrome Recolor", "Cyanotype" }),
+            ("Duotone", new[] { "Duotone Light", "Duotone Ink on Paper", "Duotone Recolor" }),
+        },
+        // Invert, posterize, transparency, repair
+        new (string?, string[])[]
+        {
+            (null, new[] { "Invert Colors", "Invert Alpha", "Posterize", "Transparency", "Make Color Transparent", "Red Eye Removal" }),
+        },
+    };
+
+    private void BuildAdjustmentsMenu()
+    {
+        AdjustmentsMenu.Items.Clear();
+        var byName = new Dictionary<string, BitBrush.Imaging.IEffect>(StringComparer.OrdinalIgnoreCase);
+        foreach (var effect in EffectRegistry.Adjustments) byName.TryAdd(effect.Name, effect);
+        var placed = new HashSet<BitBrush.Imaging.IEffect>();
+
+        void AddSection(List<Control> items)
+        {
+            if (items.Count == 0) return;
+            if (AdjustmentsMenu.Items.Count > 0) AdjustmentsMenu.Items.Add(new Separator());
+            foreach (var item in items) AdjustmentsMenu.Items.Add(item);
+        }
+
+        foreach (var section in AdjustmentLayout)
+        {
+            var items = new List<Control>();
+            foreach (var (submenuTitle, names) in section)
+            {
+                var entries = new List<MenuItem>();
+                foreach (var name in names)
+                {
+                    if (!byName.TryGetValue(name, out var effect)) continue;
+                    entries.Add(EffectMenuItem(effect));
+                    placed.Add(effect);
+                }
+                if (entries.Count == 0) continue;
+                if (submenuTitle is null) { items.AddRange(entries); continue; }
+                var submenu = new MenuItem { Header = submenuTitle };
+                foreach (var entry in entries) submenu.Items.Add(entry);
+                items.Add(submenu);
+            }
+            AddSection(items);
+        }
+
+        AddSection(EffectRegistry.Adjustments.Where(e => !placed.Contains(e)).OrderBy(e => e.Name)
+            .Select(e => (Control)EffectMenuItem(e)).ToList());
+    }
+
     private MenuItem EffectMenuItem(BitBrush.Imaging.IEffect effect)
     {
         var item = new MenuItem { Header = effect.Name + "..." };
@@ -454,12 +520,17 @@ public sealed partial class MainWindow : Window
             App.SettingsService.PluginEffectDirectory,
             App.SettingsService.PluginFileTypeDirectory,
         });
+        // Bundled plugins load before per-user ones. An older build of the same plugin left in the
+        // per-user folder can carry different ids; skip an effect whose name and kind a plugin already
+        // registered, so menus do not list it twice.
+        var pluginEffectNames = new HashSet<(string Name, bool IsAdjustment)>();
         foreach (var plugin in _plugins.Plugins)
         {
             if (plugin is IEffectPlugin effectPlugin)
             {
                 foreach (var effect in effectPlugin.CreateEffects())
                 {
+                    if (!pluginEffectNames.Add((effect.Name.ToLowerInvariant(), effect.IsAdjustment))) continue;
                     try { EffectRegistry.Register(effect); } catch (InvalidOperationException) { }
                 }
             }
