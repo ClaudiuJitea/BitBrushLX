@@ -6,8 +6,9 @@ The pack includes the full **BoltBait** collection (47 effects plus its 61 custo
 
 ## Requirements
 
-* BitBrushLX **0.2.1 or newer** for this release of the pack (BitBrushLX ships it preinstalled; the 0.2.0 pack
-  matches BitBrushLX 0.2.0). The plugins use the extended plugin API: gradient, curve, file and button properties,
+* A BitBrushLX build **newer than 0.2.1** for this build of the pack: it uses the settings rules and colour
+  wheels (`EnabledIf`, `DisabledIf`, `AsColorWheel`), which 0.2.1 cannot load. BitBrushLX ships the pack
+  preinstalled; the 0.2.1 and 0.2.0 packs match those releases. The plugins use the extended plugin API: gradient, curve, file and button properties,
   palette colours, the clipboard, selection-edge effects and interactive tools.
 * To build from source: the .NET 10 SDK.
 

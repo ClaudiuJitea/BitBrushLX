@@ -31,9 +31,9 @@ public sealed class AddNoiseEffect : EffectBase
     public AddNoiseEffect()
     {
         Add(EffectProperty.Int("Intensity", "Intensity", 64, 0, 100));
-        Add(EffectProperty.Int("Saturation", "Saturation", 100, 0, 400));
+        Add(EffectProperty.Int("Saturation", "Color Saturation", 100, 0, 400));
         Add(EffectProperty.Double("Coverage", "Coverage", 100.0, 0.0, 100.0, 1, "%"));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "add-noise";
@@ -64,11 +64,11 @@ public sealed class CloudsEffect : EffectBase
     public CloudsEffect()
     {
         Add(EffectProperty.Int("Scale", "Scale", 250, 2, 1000));
-        Add(EffectProperty.Double("Power", "Power", 0.5, 0.0, 1.0, 0.01));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Double("Power", "Roughness", 0.5, 0.0, 1.0, 0.01));
+        Add(EffectProperty.Action("Seed", "Randomize"));
         Add(EffectProperty.Enum("MixMode", "Blend Mode", 0, "Normal", "Multiply", "Additive", "Screen", "Overlay"));
-        Add(EffectProperty.Color("Color1", "Color 1", ColorBgra.White));
-        Add(EffectProperty.Color("Color2", "Color 2", ColorBgra.Black));
+        Add(EffectProperty.PaletteColorProperty("Color1", "Color 1", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color2", "Color 2", PaletteColor.Secondary));
     }
 
     public override string Id => "clouds";
@@ -104,7 +104,7 @@ public sealed class TurbulenceEffect : EffectBase
         Add(EffectProperty.Double("Period", "Period", 100.0, 0.1, 1024.0, 0.1));
         Add(EffectProperty.Int("Size", "Size", 4096, 1, 4096));
         Add(EffectProperty.Double("Noise", "Noise", 0.5, 0.0, 1.0, 0.01));
-        Add(EffectProperty.Int("Seed", "Seed", 1, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
         Add(EffectProperty.Enum("MixMode", "Blend Mode", 0, "Normal", "Multiply", "Additive", "Screen", "Overlay"));
     }
 
@@ -115,7 +115,8 @@ public sealed class TurbulenceEffect : EffectBase
 
     public override void Render(EffectRenderRequest r)
     {
-        var noise = new EffectMath.NoiseField(r.Config.GetInt("Seed"));
+        // The Randomize button counts from 0; the first pattern stays the one seed 1 always gave.
+        var noise = new EffectMath.NoiseField(r.Config.GetInt("Seed") + 1);
         int octaves = r.Config.GetInt("Octaves");
         double period = Math.Max(0.1, r.Config.GetDouble("Period"));
         // Size is the tile size: the pattern repeats every Size pixels (4096 = effectively no repeat).
@@ -287,12 +288,12 @@ public sealed class DropShadowEffect : EffectBase
 {
     public DropShadowEffect()
     {
-        Add(EffectProperty.Double("BlurRadius", "Blur Radius", 10.0, 0.0, 100.0, 0.5));
+        Add(EffectProperty.Double("BlurRadius", "Shadow Radius", 10.0, 0.0, 100.0, 0.5));
         Add(EffectProperty.Double("Distance", "Distance", 10.0, 0.0, 100.0, 0.5));
         Add(EffectProperty.Angle("Angle", "Angle", -45.0, -180, 180));
         Add(EffectProperty.Double("Opacity", "Opacity", 0.75, 0.0, 1.0, 0.01));
         Add(EffectProperty.Color("Color", "Color", ColorBgra.Black));
-        Add(EffectProperty.Bool("ShadowOnly", "Shadow Only", false));
+        Add(EffectProperty.Bool("ShadowOnly", "Only Draw Shadow", false));
     }
 
     public override string Id => "drop-shadow";
@@ -441,7 +442,7 @@ public sealed class EdgeDetectEffect : EffectBase
     public EdgeDetectEffect()
     {
         Add(EffectProperty.Double("Strength", "Strength", 0.5, 0.0, 1.0, 0.01));
-        Add(EffectProperty.Double("BlurRadius", "Blur Radius", 0.0, 0.0, 10.0, 0.1));
+        Add(EffectProperty.Double("BlurRadius", "Blurring", 0.0, 0.0, 10.0, 0.1));
         Add(EffectProperty.Enum("Algorithm", "Algorithm", 0, "Sobel", "Prewitt", "Laplacian"));
         Add(EffectProperty.Bool("OverlayEdges", "Overlay Edges", false));
     }
@@ -568,10 +569,10 @@ public sealed class MorphologyEffect : EffectBase
 {
     public MorphologyEffect()
     {
-        Add(EffectProperty.Int("Width", "Width", 5, 1, 100));
-        Add(EffectProperty.Int("Height", "Height", 5, 1, 100));
-        Add(EffectProperty.Bool("Linked", "Linked", true));
         Add(EffectProperty.Enum("Mode", "Mode", 0, "Dilate", "Erode"));
+        Add(EffectProperty.Int("Width", "Width", 5, 1, 100));
+        Add(EffectProperty.Int("Height", "Height", 5, 1, 100).DisabledIf("Linked", true));
+        Add(EffectProperty.Bool("Linked", "Linked", true));
     }
 
     public override string Id => "morphology";

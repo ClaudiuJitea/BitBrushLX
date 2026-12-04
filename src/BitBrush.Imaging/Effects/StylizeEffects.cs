@@ -112,7 +112,7 @@ public sealed class MosaicEffect : EffectBase
         Add(EffectProperty.Angle("LightAngle", "Light Angle", 135.0, 0, 360));
         Add(EffectProperty.Int("LightnessJitter", "Lightness Jitter", 15, 0, 100));
         Add(EffectProperty.Int("PositionJitter", "Position Jitter", 10, 0, 50));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "mosaic";
@@ -229,7 +229,7 @@ public sealed class CrystalizeEffect : EffectBase
     {
         Add(EffectProperty.Int("Size", "Size", 8, 2, 250, "pixels"));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 5));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "crystalize";
@@ -319,7 +319,7 @@ public sealed class StainedGlassEffect : EffectBase
         Add(EffectProperty.Int("BevelDepth", "Bevel", 50, 0, 100));
         Add(EffectProperty.Angle("LightAngle", "Light Angle", 135.0, 0, 360));
         Add(EffectProperty.Color("LeadColor", "Lead Color", ColorBgra.Black));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "stained-glass";
@@ -400,7 +400,7 @@ public sealed class PointillismEffect : EffectBase
         Add(EffectProperty.Int("PlacementJitter", "Placement Jitter", 100, 0, 100));
         Add(EffectProperty.Int("ColorJitter", "Color Jitter", 25, 0, 100));
         Add(EffectProperty.Color("BackgroundColor", "Background", ColorBgra.White));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "pointillism";
@@ -454,7 +454,7 @@ public sealed class OilPaintingEffect : EffectBase
     public OilPaintingEffect()
     {
         Add(EffectProperty.Int("BrushSize", "Brush Size", 10, 1, 50));
-        Add(EffectProperty.Double("Granularity", "Granularity", 0.2, 0.01, 1.0, 0.01));
+        Add(EffectProperty.Double("Granularity", "Coarseness", 0.2, 0.01, 1.0, 0.01));
     }
 
     public override string Id => "oil-painting";
@@ -522,7 +522,7 @@ public sealed class HalftoneEffect : EffectBase
         Add(EffectProperty.Double("CellSize", "Cell Size", 8.0, 2.0, 200.0, 0.5));
         Add(EffectProperty.Angle("Angle", "Angle", 0.0, -180, 180));
         Add(EffectProperty.Bool("Monochrome", "Monochrome", false));
-        Add(EffectProperty.Int("BlackGeneration", "Black Generation", 75, 0, 100));
+        Add(EffectProperty.Int("BlackGeneration", "Black Generation", 75, 0, 100).DisabledIf("Monochrome", true));
         Add(EffectProperty.Int("Softness", "Softness", 0, 0, 100));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
@@ -594,7 +594,7 @@ public sealed class OrderedDitherEffect : EffectBase
     public OrderedDitherEffect()
     {
         Add(EffectProperty.Enum("Matrix", "Matrix", 1, "Bayer 2x2", "Bayer 4x4", "Bayer 8x8"));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
         Add(EffectProperty.Int("Levels", "Levels", 4, 2, 32));
         Add(EffectProperty.Int("Strength", "Strength", 100, 0, 100));
     }
@@ -765,7 +765,7 @@ public sealed class LinocutEffect : EffectBase
         Add(EffectProperty.Double("Contrast", "Contrast", 1.0, 0.25, 4.0, 0.01));
         Add(EffectProperty.Double("Gamma", "Gamma", 1.0, 0.25, 4.0, 0.01));
         Add(EffectProperty.Int("Roughness", "Roughness", 20, 0, 100));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
         Add(EffectProperty.Color("InkColor", "Ink", ColorBgra.Black));
         Add(EffectProperty.Color("PaperColor", "Paper", ColorBgra.White));
     }
@@ -855,7 +855,7 @@ public sealed class FrostedGlassEffect : EffectBase
         Add(EffectProperty.Double("MinScatterRadius", "Minimum Scatter Radius", 0.0, 0.0, 500.0, 0.1, "pixels"));
         Add(EffectProperty.Double("DiffusionExponent", "Diffusion", 1.0, 0.01, 3.0, 0.01));
         Add(EffectProperty.Int("Smoothness", "Smoothness", 2, 1, 8));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "frosted-glass";

@@ -200,6 +200,34 @@ public sealed class EffectProperty
     /// <summary>Extra editor description for File, Gradient and CurveSet properties.</summary>
     public object? Spec { get; init; }
 
+    /// <summary>
+    /// When set, the control is enabled only while the rule holds (like Paint.NET's read-only-bound rules):
+    /// for example a line colour that only matters while "Lines" is ticked. The value is still used.
+    /// </summary>
+    public EffectRule? EnabledWhen { get; init; }
+
+    /// <summary>For a Color property, edit it with an inline colour wheel rather than a swatch button.</summary>
+    public bool ColorWheel { get; init; }
+
+    /// <summary>This property, enabled only while <paramref name="property"/> has one of <paramref name="values"/>.</summary>
+    public EffectProperty EnabledIf(string property, params object[] values) => new EffectProperty(this) { EnabledWhen = new EffectRule(property, values) };
+
+    /// <summary>This property, disabled while <paramref name="property"/> has one of <paramref name="values"/>.</summary>
+    public EffectProperty DisabledIf(string property, params object[] values) => new EffectProperty(this) { EnabledWhen = new EffectRule(property, values, Negate: true) };
+
+    /// <summary>This Color property, edited with an inline colour wheel.</summary>
+    public EffectProperty AsColorWheel() => new EffectProperty(this) { ColorWheel = true };
+
+    private EffectProperty(EffectProperty other) : this(other.Name, other.DisplayName, other.Type, other.DefaultValue,
+        other.Min, other.Max, other.Step, other.Choices, other.Units)
+    {
+        Palette = other.Palette;
+        PointSpace = other.PointSpace;
+        Spec = other.Spec;
+        EnabledWhen = other.EnabledWhen;
+        ColorWheel = other.ColorWheel;
+    }
+
     public static EffectProperty Int(string name, string display, int def, int min, int max, string? units = null)
         => new(name, display, EffectPropertyType.Int, def, min, max, 1, null, units);
     public static EffectProperty Double(string name, string display, double def, double min, double max, double step = 0.01, string? units = null)
@@ -248,6 +276,28 @@ public sealed class EffectProperty
 }
 
 public readonly record struct PointD(double X, double Y);
+
+/// <summary>
+/// A condition on another property's value: true while it equals one of <see cref="Values"/> (or, with
+/// <see cref="Negate"/>, while it equals none of them). Enum values compare by index, so pass ints.
+/// </summary>
+public sealed record EffectRule(string Property, IReadOnlyList<object> Values, bool Negate = false)
+{
+    public bool Holds(EffectConfig config)
+    {
+        if (!config.TryGet(Property, out var value)) return true;
+        bool match = Values.Any(v => Equals(Normalize(v), Normalize(value)));
+        return match != Negate;
+    }
+
+    // Ints, doubles and booleans compare by value whatever their boxed type.
+    private static object Normalize(object v) => v switch
+    {
+        bool b => b,
+        int or long or short or byte or double or float or decimal => Convert.ToDouble(v),
+        _ => v,
+    };
+}
 
 /// <summary>Coordinate space of a Point property; see <see cref="EffectProperty.PointSpace"/>.</summary>
 public enum PointSpace

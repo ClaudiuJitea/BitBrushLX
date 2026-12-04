@@ -393,10 +393,24 @@ public sealed class EffectDialog : Window
         return r;
     }
 
+    private readonly Dictionary<EffectProperty, Control> _rows = new();
+
+    /// <summary>Grey out the settings whose rule (<see cref="EffectProperty.EnabledWhen"/>) does not hold.</summary>
+    private void UpdateEnabled()
+    {
+        foreach (var (p, row) in _rows)
+        {
+            bool enabled = p.EnabledWhen?.Holds(_config) ?? true;
+            row.IsEnabled = enabled;
+            row.Opacity = enabled ? 1 : 0.4;
+        }
+    }
+
     private void BuildRows()
     {
         _propertiesPanel.Children.Clear();
         _editors.Clear();
+        _rows.Clear();
         if (_effect is LevelsEffect)
         {
             // Levels has its own editor (histograms and point sliders) instead of one row per property.
@@ -409,8 +423,14 @@ public sealed class EffectDialog : Window
             _propertiesPanel.Children.Add(levels);
             return;
         }
-        foreach (var property in _effect.Properties) _propertiesPanel.Children.Add(BuildEditor(property));
+        foreach (var property in _effect.Properties)
+        {
+            var row = BuildEditor(property);
+            _rows[property] = row;
+            _propertiesPanel.Children.Add(row);
+        }
         if (_effect is PosterizeEffect) LinkPosterizeSliders();
+        UpdateEnabled();
     }
 
     /// <summary>Put one setting back to its default; the rows are rebuilt from the config.</summary>
@@ -500,19 +520,39 @@ public sealed class EffectDialog : Window
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Padding = new Thickness(8, 5),
                 };
+                StudioColorWheel? wheel = p.ColorWheel ? new StudioColorWheel { Color = color } : null;
+                void Show(ColorBgra c)
+                {
+                    color = c;
+                    swatch.Background = new SolidColorBrush(Color.FromArgb(c.A, c.R, c.G, c.B));
+                    hexText.Text = $"#{c.ToHex()}";
+                    _config[p.Name] = c;
+                    SchedulePreview();
+                }
                 button.Click += async (_, _) =>
                 {
                     var dlg = new ColorPickerDialog(color);
                     if (await dlg.ShowDialog<bool>(this))
                     {
-                        color = dlg.SelectedColor;
-                        swatch.Background = new SolidColorBrush(Color.FromArgb(color.A, color.R, color.G, color.B));
-                        hexText.Text = $"#{color.ToHex()}";
-                        _config[p.Name] = color;
-                        SchedulePreview();
+                        Show(dlg.SelectedColor);
+                        if (wheel is not null) wheel.Color = color;
                     }
                 };
-                editor = button;
+                if (wheel is null)
+                {
+                    editor = button;
+                    break;
+                }
+                // Colour-wheel style (Paint.NET plugins): the wheel inline, the swatch button beside it for exact values.
+                wheel.ColorChanged += Show;
+                editHint.IsVisible = false;
+                button.VerticalAlignment = VerticalAlignment.Bottom;
+                var wheelRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,12,*") };
+                Grid.SetColumn(wheel, 0);
+                Grid.SetColumn(button, 2);
+                wheelRow.Children.Add(wheel);
+                wheelRow.Children.Add(button);
+                editor = wheelRow;
                 break;
             }
             case EffectPropertyType.Layer:
@@ -839,7 +879,9 @@ public sealed class EffectDialog : Window
     {
         string label = property.DisplayName;
         string? unit = property.Units ?? (property.Type == EffectPropertyType.Angle ? "°" : null);
+        // No caption: the control continues the setting above it (Paint.NET's blank display name).
         if (property.Type == EffectPropertyType.Action) return editor;
+        if (string.IsNullOrEmpty(label)) return new Border { Child = editor, Margin = new Thickness(0, -6, 0, 0) };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 18 };
         var title = new TextBlock
         {
@@ -896,6 +938,7 @@ public sealed class EffectDialog : Window
     private void SchedulePreview()
     {
         _configVersion++;
+        UpdateEnabled();
         _debounce.Stop();
         _debounce.Start();
     }

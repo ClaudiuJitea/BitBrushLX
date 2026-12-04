@@ -321,7 +321,7 @@ public sealed class DropShadowPlusEffect : BoltEffect
         Add(EffectProperty.Int("Distance", "Distance", 4, 0, 100));
         Add(EffectProperty.Angle("Angle", "Angle", -45.0));
         Add(EffectProperty.Double("Strength", "Strength", 0.75, 0.0, 1.0, 0.01));
-        Add(EffectProperty.PaletteColorProperty("Color", "Shadow color", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Shadow color", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Bool("OnlyShadow", "Shadow only", false));
         Add(EffectProperty.Int("Blur", "Blur radius", 0, 0, 100));
         Add(EffectProperty.Enum("AA", "Edges", 0, "Blurred", "Anti-aliased", "Aliased"));

@@ -159,7 +159,7 @@ public sealed class BulgeEffect : EffectBase
     {
         Add(EffectProperty.Double("Strength", "Strength", 0.45, -3.0, 1.0, 0.01));
         Add(EffectProperty.Point("Offset", "Center", 0.5, 0.5));
-        Add(EffectProperty.Enum("BorderEdgeMode", "Edge", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
+        Add(EffectProperty.Enum("BorderEdgeMode", "Edge Behavior", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
 
@@ -197,7 +197,7 @@ public sealed class DentsEffect : EffectBase
         Add(EffectProperty.Double("NoiseTurbulence", "Turbulence", 10.0, 0.0, 100.0, 1));
         Add(EffectProperty.Angle("NoiseAngle", "Angle", 0.0));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
-        Add(EffectProperty.Int("Seed", "Seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "dents";
@@ -245,7 +245,7 @@ public sealed class TwistEffect : EffectBase
     public TwistEffect()
     {
         Add(EffectProperty.Int("Amount", "Amount", 30, -200, 200));
-        Add(EffectProperty.Double("Scale", "Scale", 1.0, 0.01, 2.0, 0.01));
+        Add(EffectProperty.Double("Scale", "Size", 1.0, 0.01, 2.0, 0.01));
         Add(EffectProperty.Point("Offset", "Center", 0.5, 0.5));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
@@ -282,7 +282,7 @@ public sealed class SpherizeEffect : EffectBase
         Add(EffectProperty.Double("Amount", "Amount", 50.0, -100.0, 100.0, 1));
         Add(EffectProperty.Double("Radius", "Radius", 100.0, 1.0, 100.0, 1, "%"));
         Add(EffectProperty.Point("Center", "Center", 0.5, 0.5));
-        Add(EffectProperty.Enum("EdgeMode", "Edge", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
+        Add(EffectProperty.Enum("EdgeMode", "Edge Behavior", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
 
@@ -314,8 +314,8 @@ public sealed class PolarInversionEffect : EffectBase
     public PolarInversionEffect()
     {
         Add(EffectProperty.Double("Scale", "Scale", 1.0, -8.0, 8.0, 0.1));
-        Add(EffectProperty.Point("Offset", "Center", 0.5, 0.5));
-        Add(EffectProperty.Enum("BorderEdgeMode", "Edge", 1, "Clamp", "Reflect", "Wrap", "Transparent"));
+        Add(EffectProperty.Point("Offset", "Offset", 0.5, 0.5));
+        Add(EffectProperty.Enum("BorderEdgeMode", "Edge Behavior", 1, "Clamp", "Reflect", "Wrap", "Transparent"));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
 
@@ -348,11 +348,11 @@ public sealed class TileReflectionEffect : EffectBase
 {
     public TileReflectionEffect()
     {
-        Add(EffectProperty.Double("Angle", "Angle", 30.0, -180.0, 180.0, 1, "°"));
+        Add(EffectProperty.Angle("Angle", "Angle", 30.0, -180.0, 180.0));
         Add(EffectProperty.Double("TileSize", "Tile Size", 40.0, 1.0, 1600.0, 1, "pixels"));
         Add(EffectProperty.Double("Curvature", "Curvature", 8.0, -200.0, 200.0, 1));
         Add(EffectProperty.Point("Offset", "Offset", 0.5, 0.5));
-        Add(EffectProperty.Enum("EdgeMode", "Edge", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
+        Add(EffectProperty.Enum("EdgeMode", "Edge Behavior", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
 
@@ -395,12 +395,12 @@ public sealed class WavesEffect : EffectBase
         Add(EffectProperty.Enum("Waveform", "Waveform", 0, "Sine", "Triangle", "Sawtooth", "Square"));
         Add(EffectProperty.Double("Amplitude", "Amplitude", 10.0, -50.0, 50.0, 1));
         Add(EffectProperty.Double("WaveLength", "Wave Length", 40.0, 2.0, 400.0, 0.5, "pixels"));
-        Add(EffectProperty.Int("Lobes", "Lobes (radial)", 6, 1, 64));
+        Add(EffectProperty.Int("Lobes", "Lobes", 6, 1, 64).EnabledIf("Pattern", 3));
         Add(EffectProperty.Double("Damping", "Damping", 0.0, 0.0, 100.0, 1));
         Add(EffectProperty.Angle("Angle", "Angle", 0.0));
         Add(EffectProperty.Angle("Phase", "Phase", 0.0));
         Add(EffectProperty.Point("Center", "Center", 0.5, 0.5));
-        Add(EffectProperty.Enum("EdgeMode", "Edge", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
+        Add(EffectProperty.Enum("EdgeMode", "Edge Behavior", 0, "Clamp", "Reflect", "Wrap", "Transparent"));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
 
@@ -464,7 +464,7 @@ public sealed class RotateZoomEffect : EffectBase
 {
     public RotateZoomEffect()
     {
-        Add(EffectProperty.Double("RollAndRotate", "Angle", 0.0, 0.0, 360.0, 0.1, "°"));
+        Add(EffectProperty.Angle("RollAndRotate", "Angle", 0.0, 0.0, 360.0));
         Add(EffectProperty.Point("Offset", "Pan", 0.5, 0.5));
         Add(EffectProperty.Double("Zoom", "Zoom", 1.0, 0.06, 16.0, 0.01));
         Add(EffectProperty.Enum("SamplingMode", "Sampling", 1, "Nearest", "Bilinear", "Bicubic"));
@@ -502,7 +502,7 @@ public sealed class StraightenEffect : EffectBase
 {
     public StraightenEffect()
     {
-        Add(EffectProperty.Double("Angle", "Angle", 0.0, -45.0, 45.0, 0.1, "°"));
+        Add(EffectProperty.Angle("Angle", "Angle", 0.0, -45.0, 45.0));
         Add(EffectProperty.Enum("Sampling", "Sampling", 1, "Nearest", "Bilinear", "Bicubic"));
     }
 

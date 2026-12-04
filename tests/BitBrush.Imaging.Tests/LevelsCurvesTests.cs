@@ -84,3 +84,52 @@ public sealed class LevelsCurvesTests
         Assert.Equal(dst[0, 0].R, dst[0, 0].B);
     }
 }
+
+/// <summary>Enable rules on effect settings, as Paint.NET's read-only-bound rules.</summary>
+public sealed class EffectRuleTests
+{
+    private static EffectProperty Prop(string effectId, string name)
+        => EffectRegistry.Find(effectId)!.Properties.First(p => p.Name == name);
+
+    [Fact]
+    public void MorphologyHeight_IsDisabledWhileLinked()
+    {
+        var effect = EffectRegistry.Find("morphology")!;
+        var config = EffectRegistry.CreateConfig(effect);
+        var rule = Prop("morphology", "Height").EnabledWhen!;
+        Assert.False(rule.Holds(config));
+        config["Linked"] = false;
+        Assert.True(rule.Holds(config));
+    }
+
+    [Fact]
+    public void WavesLobes_IsEnabledOnlyForTheRadialPattern()
+    {
+        var effect = EffectRegistry.Find("waves")!;
+        var config = EffectRegistry.CreateConfig(effect);
+        var rule = Prop("waves", "Lobes").EnabledWhen!;
+        Assert.False(rule.Holds(config));
+        config["Pattern"] = 3;
+        Assert.True(rule.Holds(config));
+    }
+
+    [Fact]
+    public void Rule_ComparesNumbersByValueWhateverTheirBoxedType()
+    {
+        var rule = new EffectRule("X", new object[] { 2, 3 });
+        var config = new EffectConfig(new[] { EffectProperty.Double("X", "X", 3.0, 0, 5) });
+        Assert.True(rule.Holds(config));
+        config["X"] = 1.0;
+        Assert.False(rule.Holds(config));
+    }
+
+    [Fact]
+    public void ModifiedProperty_KeepsEverythingElse()
+    {
+        var p = EffectProperty.PaletteColorProperty("C", "Colour", PaletteColor.Primary).AsColorWheel().EnabledIf("Lines", true);
+        Assert.True(p.ColorWheel);
+        Assert.Equal(PaletteColor.Primary, p.Palette);
+        Assert.Equal("Colour", p.DisplayName);
+        Assert.NotNull(p.EnabledWhen);
+    }
+}

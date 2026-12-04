@@ -20,8 +20,8 @@ public sealed class ShapesEffect : BoltEffect
         if (names.Length == 0) names = new[] { "(no shapes)" };
         Add(EffectProperty.Enum("Shape", "Shape", 0, names));
         Add(EffectProperty.Enum("DrawMode", "Draw mode", 2, "Outline", "Filled", "Filled with outline"));
-        Add(EffectProperty.PaletteColorProperty("OutlineColor", "Outline colour", PaletteColor.Primary));
-        Add(EffectProperty.PaletteColorProperty("FillColor", "Fill colour", PaletteColor.Secondary));
+        Add(EffectProperty.PaletteColorProperty("OutlineColor", "Outline colour", PaletteColor.Primary).AsColorWheel());
+        Add(EffectProperty.PaletteColorProperty("FillColor", "Fill colour", PaletteColor.Secondary).AsColorWheel());
         Add(EffectProperty.Int("BrushWidth", "Brush width", 2, 1, 100));
         Add(EffectProperty.Double("Size", "Size", 0.9, 0.05, 1.0, 0.01));
         Add(EffectProperty.Point("Center", "Position", 0, 0, PointSpace.Centered));

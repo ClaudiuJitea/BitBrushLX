@@ -45,8 +45,7 @@ public sealed class GradientGridEffect : EffectBase
     private const string PropAlpha1 = "Alpha1";
     private const string PropAlpha2 = "Alpha2";
     private const string PropGammaAdjust = "GammaAdjust";
-    private const string PropOffsetX = "OffsetX";
-    private const string PropOffsetY = "OffsetY";
+    private const string PropOffset = "Offset";
     private const string PropLines = "Lines";
     private const string PropLineColor = "LineColor";
 
@@ -64,17 +63,17 @@ public sealed class GradientGridEffect : EffectBase
         Add(EffectProperty.Enum(PropType, "Gradient type", TypeRadial,
             "Radial", "Diagonal1", "Diagonal2", "Conical", "Square", "Horizontal", "Vertical"));
 
-        // Deviation: the original had ONE two-handle property, "Range", holding a pair of
-        // doubles. This host has no pair property, so it becomes two sliders. The values and
-        // their 0..1 limits are the original's.
-        Add(EffectProperty.Double(PropRangeStart, "Range start", 0.0, 0.0, 1.0));
-        Add(EffectProperty.Double(PropRangeEnd, "Range end", 1.0, 0.0, 1.0));
+        // The original had ONE two-slider property, "Range", holding a pair of doubles. Here it is
+        // two sliders under one caption, as the original showed it. The 0..1 limits are the original's.
+        Add(EffectProperty.Double(PropRangeStart, "Range", 0.0, 0.0, 1.0));
+        Add(EffectProperty.Double(PropRangeEnd, "", 1.0, 0.0, 1.0));
 
         Add(EffectProperty.Bool(PropReflected, "Reflected", false));
 
-        // As in the original, the colours start as the primary and secondary palette colours.
-        Add(EffectProperty.PaletteColorProperty(PropColor1, "Color", PaletteColor.Primary));
-        Add(EffectProperty.PaletteColorProperty(PropColor2, "", PaletteColor.Secondary));
+        // As in the original, the colours start as the primary and secondary palette colours and
+        // are edited with colour wheels.
+        Add(EffectProperty.PaletteColorProperty(PropColor1, "Color", PaletteColor.Primary).AsColorWheel());
+        Add(EffectProperty.PaletteColorProperty(PropColor2, "", PaletteColor.Secondary).AsColorWheel());
 
         // Deviation: the original had ONE two-handle property, "Alphas", holding the two
         // colours' transparency as a pair. Split into two sliders here.
@@ -83,18 +82,14 @@ public sealed class GradientGridEffect : EffectBase
 
         Add(EffectProperty.Bool(PropGammaAdjust, "Gamma-adjusted color blend", false));
 
-        // Deviation: the original had ONE two-handle property, "Offset", holding a pair of
-        // doubles in -1..1. Split into two sliders here.
-        Add(EffectProperty.Double(PropOffsetX, "Offset X", 0.0, -1.0, 1.0));
-        Add(EffectProperty.Double(PropOffsetY, "Offset Y", 0.0, -1.0, 1.0));
+        // The original "Offset" was a pair of doubles in -1..1 shown with Paint.NET's pan control:
+        // here a centred point with the host's click-to-place picker.
+        Add(EffectProperty.Point(PropOffset, "Offset", 0.0, 0.0, PointSpace.Centered));
 
         Add(EffectProperty.Bool(PropLines, "Lines", false));
-        Add(EffectProperty.PaletteColorProperty(PropLineColor, "", PaletteColor.Primary));
-
-        // Deviation: the original marked LineColor read-only unless "Lines" was ticked, using
-        // the host's ReadOnlyBoundToBooleanRule. This host has no such rule, so the swatch is
-        // always editable. The effect ignores it while "Lines" is unticked, so the picture is
-        // the same either way.
+        // As in the original (ReadOnlyBoundToBooleanRule), the line colour is only editable while
+        // "Lines" is ticked.
+        Add(EffectProperty.PaletteColorProperty(PropLineColor, "", PaletteColor.Primary).AsColorWheel().EnabledIf(PropLines, true));
     }
 
     public override string Id => "pluginsbitbrushlx.gradientgrid";
@@ -137,8 +132,9 @@ public sealed class GradientGridEffect : EffectBase
 
         // The original cast the offset to a whole number of pixels once per pixel; hoisting it
         // out of the loop gives the same number because neither Size nor the offset changes.
-        int shiftX = (int)(r.Config.GetDouble(PropOffsetX) * size);
-        int shiftY = (int)(r.Config.GetDouble(PropOffsetY) * size);
+        var offset = r.Config.GetPoint(PropOffset);
+        int shiftX = (int)(Math.Clamp(offset.X, -1, 1) * size);
+        int shiftY = (int)(Math.Clamp(offset.Y, -1, 1) * size);
 
         Surface dst = r.Destination;
         int width = dst.Width;

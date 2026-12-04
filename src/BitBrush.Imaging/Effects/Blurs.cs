@@ -153,7 +153,7 @@ public sealed class MotionBlurEffect : EffectBase
 {
     public MotionBlurEffect()
     {
-        Add(EffectProperty.Double("Angle", "Angle", 25.0, -180.0, 180.0, 1, "°"));
+        Add(EffectProperty.Angle("Angle", "Angle", 25.0, -180.0, 180.0));
         Add(EffectProperty.Double("Distance", "Distance", 10.0, 1.0, 500.0, 1, "pixels"));
         Add(EffectProperty.Bool("Centered", "Centered", true));
     }
@@ -174,7 +174,7 @@ public sealed class RadialBlurEffect : EffectBase
 {
     public RadialBlurEffect()
     {
-        Add(EffectProperty.Double("Angle", "Angle", 2.0, 0.0, 360.0, 1, "°"));
+        Add(EffectProperty.Angle("Angle", "Angle", 2.0, 0.0, 360.0));
         Add(EffectProperty.Point("Offset", "Center", 0.5, 0.5));
         Add(EffectProperty.Int("Quality", "Quality", 3, 1, 4));
     }
@@ -259,7 +259,7 @@ public sealed class FragmentBlurEffect : EffectBase
     {
         Add(EffectProperty.Int("Fragments", "Fragment Count", 4, 2, 200));
         Add(EffectProperty.Int("Distance", "Distance", 8, 0, 400, "pixels"));
-        Add(EffectProperty.Double("Rotation", "Rotation", 0.0, 0.0, 360.0, 1, "°"));
+        Add(EffectProperty.Angle("Rotation", "Rotation", 0.0, 0.0, 360.0));
     }
 
     public override string Id => "fragment-blur";

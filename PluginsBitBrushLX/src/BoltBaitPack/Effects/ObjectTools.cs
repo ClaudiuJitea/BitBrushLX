@@ -172,7 +172,7 @@ public sealed class OutlineObjectEffect : BoltEffect
     public OutlineObjectEffect()
     {
         Add(EffectProperty.Int("Length", "Width", 10, 1, 100));
-        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Bool("AntiAlias", "Anti-alias", true));
         Add(EffectProperty.Int("BlurRadius", "Blur radius", 0, 0, 100));
     }
@@ -225,7 +225,7 @@ public sealed class InnerShadowObjectEffect : BoltEffect
         Add(EffectProperty.Angle("Angle", "Angle", -45.0));
         Add(EffectProperty.Int("Length", "Length", 10, 1, 100));
         Add(EffectProperty.Double("Strength", "Strength", 0.75, 0.0, 1.0, 0.01));
-        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Bool("KeepOriginal", "Keep original", true));
     }
     public override string Id => "pluginsbitbrushlx.boltbait.innershadowobject";
@@ -249,8 +249,8 @@ public sealed class BevelObjectEffect : BoltEffect
         Add(EffectProperty.Bool("HardEdges", "Hard edges", false));
         Add(EffectProperty.Bool("DropShadow", "Drop shadow", false));
         Add(EffectProperty.Bool("KeepOriginal", "Keep original", true));
-        Add(EffectProperty.PaletteColorProperty("LightColor", "Light colour", PaletteColor.Secondary));
-        Add(EffectProperty.PaletteColorProperty("DarkColor", "Dark colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("LightColor", "Light colour", PaletteColor.Secondary).AsColorWheel());
+        Add(EffectProperty.PaletteColorProperty("DarkColor", "Dark colour", PaletteColor.Primary).AsColorWheel());
     }
     public override string Id => "pluginsbitbrushlx.boltbait.bevelobject";
     public override string Name => "Bevel Object";
@@ -286,8 +286,8 @@ public sealed class BevelSelectionEffect : BoltEffect
         Add(EffectProperty.Bool("HardEdges", "Hard edges", false));
         Add(EffectProperty.Bool("KeepOriginal", "Keep original", true));
         Add(EffectProperty.Bool("MaintainAlpha", "Maintain alpha", true));
-        Add(EffectProperty.PaletteColorProperty("LightColor", "Light colour", PaletteColor.Secondary));
-        Add(EffectProperty.PaletteColorProperty("DarkColor", "Dark colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("LightColor", "Light colour", PaletteColor.Secondary).AsColorWheel());
+        Add(EffectProperty.PaletteColorProperty("DarkColor", "Dark colour", PaletteColor.Primary).AsColorWheel());
     }
     public override string Id => "pluginsbitbrushlx.boltbait.bevelselection";
     public override string Name => "Bevel Selection";
@@ -360,7 +360,7 @@ public sealed class InnerShadowSelectionEffect : BoltEffect
         Add(EffectProperty.Angle("Angle", "Angle", -45.0));
         Add(EffectProperty.Int("Length", "Length", 10, 1, 100));
         Add(EffectProperty.Double("Strength", "Strength", 0.75, 0.0, 1.0, 0.01));
-        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Bool("KeepOriginal", "Keep original", true));
     }
     public override string Id => "pluginsbitbrushlx.boltbait.innershadowselection";
@@ -379,7 +379,7 @@ public sealed class OutlineSelectionEffect : BoltEffect, IDrawsOutsideSelection
     public OutlineSelectionEffect()
     {
         Add(EffectProperty.Int("Width", "Width", 5, 1, 100));
-        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Enum("Location", "Location", 0, "On", "Outside", "Inside"));
         Add(EffectProperty.Enum("Join", "Join", 0, "Miter", "Bevel", "Round"));
         Add(EffectProperty.Enum("Dash", "Dash style", 0, "Solid", "Dash", "Dot", "Dash dot", "Dash dot dot"));

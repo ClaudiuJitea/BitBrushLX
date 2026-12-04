@@ -12,8 +12,8 @@ public sealed class ChartGraphEffect : BoltEffect
         Add(EffectProperty.Enum("Type", "Chart type", 0, "Vertical bars", "Horizontal bars", "Line", "Pie"));
         Add(EffectProperty.Text("Title", "Title", "CHART"));
         Add(EffectProperty.Text("Data", "Data (label:value; ...)", "Apples:40; Pears:25; Plums:18; Grapes:32"));
-        Add(EffectProperty.PaletteColorProperty("Color1", "Bar colour", PaletteColor.Primary));
-        Add(EffectProperty.PaletteColorProperty("Color2", "Accent colour", PaletteColor.Secondary));
+        Add(EffectProperty.PaletteColorProperty("Color1", "Bar colour", PaletteColor.Primary).AsColorWheel());
+        Add(EffectProperty.PaletteColorProperty("Color2", "Accent colour", PaletteColor.Secondary).AsColorWheel());
         Add(EffectProperty.Bool("MaintainBackground", "Maintain background", false));
         Add(EffectProperty.Int("FontSize", "Font size", 14, 8, 72));
     }
@@ -121,15 +121,15 @@ public sealed class TextFactoryEffect : BoltEffect
         Add(EffectProperty.Text("Text", "Text", "ENTER TEXT HERE"));
         Add(EffectProperty.Int("FontSize", "Font size", 114, 10, 500));
         Add(EffectProperty.Bool("AllCaps", "All caps", true));
-        Add(EffectProperty.Color("FillColor", "Fill colour", new ColorBgra(0, 0, 255, 255)));
-        Add(EffectProperty.Color("OutlineColor", "Outline colour", ColorBgra.Black));
+        Add(EffectProperty.Color("FillColor", "Fill colour", new ColorBgra(0, 0, 255, 255)).AsColorWheel());
+        Add(EffectProperty.Color("OutlineColor", "Outline colour", ColorBgra.Black).AsColorWheel());
         Add(EffectProperty.Int("OutlineSize", "Outline size", 3, 0, 10));
         Add(EffectProperty.Int("ShadowLength", "Shadow length", 5, 0, 50));
         Add(EffectProperty.Angle("ShadowDirection", "Shadow direction", -45.0));
-        Add(EffectProperty.Color("ShadowColor", "Shadow colour", ColorBgra.Black));
+        Add(EffectProperty.Color("ShadowColor", "Shadow colour", ColorBgra.Black).AsColorWheel());
         Add(EffectProperty.Double("ShadowStrength", "Shadow strength", 0.75, 0.0, 1.0, 0.01));
         Add(EffectProperty.Int("D3DDepth", "3D depth", 7, 0, 30));
-        Add(EffectProperty.Color("D3DHilightColor", "3D highlight", ColorBgra.White));
+        Add(EffectProperty.Color("D3DHilightColor", "3D highlight", ColorBgra.White).AsColorWheel());
         Add(EffectProperty.Double("D3DStrength", "3D strength", 0.75, 0.0, 1.0, 0.01));
         Add(EffectProperty.Bool("MaintainBackground", "Maintain background", false));
         Add(EffectProperty.Point("Location", "Location", 0.5, 0.5));

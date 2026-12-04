@@ -46,9 +46,9 @@ public sealed class GridCheckerboardEffect : BoltEffect
         Add(EffectProperty.Enum("Style", "Style", 0, "Grid", "Checkerboard"));
         Add(EffectProperty.Int("Size", "Size", 33, 1, 1000, "px"));
         Add(EffectProperty.Int("LineWidth", "Line width", 1, 1, 100, "px"));
-        Add(EffectProperty.PaletteColorProperty("LineColor", "Line colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("LineColor", "Line colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Enum("SecondColorSource", "Second colour", 0, "Palette secondary", "Custom"));
-        Add(EffectProperty.Color("SecondColor", "Secondary colour", ColorBgra.White));
+        Add(EffectProperty.Color("SecondColor", "Secondary colour", ColorBgra.White).AsColorWheel());
         Add(EffectProperty.Bool("Swap", "Swap colours", false));
     }
 
@@ -82,7 +82,7 @@ public sealed class ComplementaryColorsEffect : BoltEffect
 {
     public ComplementaryColorsEffect()
     {
-        Add(EffectProperty.PaletteColorProperty("Color", "Primary colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Primary colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Bool("Swatches", "Large swatches", false));
     }
 
@@ -128,8 +128,8 @@ public sealed class HsvGradientsEffect : BoltEffect
 {
     public HsvGradientsEffect()
     {
-        Add(EffectProperty.PaletteColorProperty("FromColor", "From colour", PaletteColor.Primary));
-        Add(EffectProperty.PaletteColorProperty("ToColor", "To colour", PaletteColor.Secondary));
+        Add(EffectProperty.PaletteColorProperty("FromColor", "From colour", PaletteColor.Primary).AsColorWheel());
+        Add(EffectProperty.PaletteColorProperty("ToColor", "To colour", PaletteColor.Secondary).AsColorWheel());
         Add(EffectProperty.Bool("AlphaOnly", "Alpha only", false));
         Add(EffectProperty.Enum("Style", "Style", 0, "Vertical", "Horizontal", "Diagonal", "Diagonal (other)", "Radial corner", "Radial side", "Square", "Conical"));
         Add(EffectProperty.Enum("Interpolation", "Interpolation", 0, "RGB", "HSV (short)", "HSV (long)"));
@@ -189,7 +189,7 @@ public sealed class PolygonStarsEffect : BoltEffect
         Add(EffectProperty.Int("LineWidth", "Line width", 2, 1, 100));
         Add(EffectProperty.Bool("AntiAlias", "Anti-alias", true));
         Add(EffectProperty.Double("InnerRadius", "Inner radius", 0.0, 0.0, 1.0, 0.01));
-        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Double("OuterRadius", "Outer radius", 0.9, 0.01, 1.0, 0.01));
         Add(EffectProperty.Angle("Angle", "Angle", 90.0));
     }
@@ -237,7 +237,7 @@ public sealed class DimensionsEffect : BoltEffect
         Add(EffectProperty.Point("Start", "Start", -0.9, 0, PointSpace.Centered));
         Add(EffectProperty.Point("End", "End", 0.9, 0, PointSpace.Centered));
         Add(EffectProperty.Int("ArrowSize", "Arrow size", 3, 1, 100));
-        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Text("Label", "Label", ""));
         Add(EffectProperty.Bool("RotateText", "Rotate text", true));
         Add(EffectProperty.Bool("ExtensionLines", "Extension lines", true));
@@ -409,7 +409,7 @@ public sealed class FloydSteinbergEffect : BoltEffect
         Add(EffectProperty.Enum("Method", "Dithering method", 0, MethodNames));
         Add(EffectProperty.Int("Brightness", "Brightness", 0, -100, 100));
         Add(EffectProperty.Int("Contrast", "Contrast", 0, -100, 100));
-        Add(EffectProperty.Color("CustomColor", "Custom colour", new ColorBgra(0, 0, 255, 255)));
+        Add(EffectProperty.Color("CustomColor", "Custom colour", new ColorBgra(0, 0, 255, 255)).AsColorWheel());
         Add(EffectProperty.Int("CustomColors", "Colours from current palette", 4, 2, 96));
     }
 
@@ -502,7 +502,7 @@ public sealed class BurninateEffect : BoltEffect
         Add(EffectProperty.Int("Scale", "Scale", 250, 2, 1000));
         Add(EffectProperty.Double("Roughness", "Roughness", 0.5, 0.0, 1.0, 0.01));
         Add(EffectProperty.Enum("Style", "Style", 0, "Normal flames", "Transparent flames", "Fog / smoke", "Transparent smoke / steam"));
-        Add(EffectProperty.Int("Seed", "Randomize", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "pluginsbitbrushlx.boltbait.burninate";
@@ -672,8 +672,8 @@ public sealed class MemeMakerEffect : BoltEffect
         Add(EffectProperty.Int("BottomSize", "Bottom size", 36, 10, 255));
         Add(EffectProperty.Bool("AllCaps", "All caps", true));
         Add(EffectProperty.Bool("Centered", "Centered", true));
-        Add(EffectProperty.Color("TextColor", "Text colour", ColorBgra.White));
-        Add(EffectProperty.Color("OutlineColor", "Outline colour", ColorBgra.Black));
+        Add(EffectProperty.Color("TextColor", "Text colour", ColorBgra.White).AsColorWheel());
+        Add(EffectProperty.Color("OutlineColor", "Outline colour", ColorBgra.Black).AsColorWheel());
         Add(EffectProperty.Bool("SwapColors", "Swap colours", false));
         Add(EffectProperty.Bool("Shadow", "Shadow", true));
     }

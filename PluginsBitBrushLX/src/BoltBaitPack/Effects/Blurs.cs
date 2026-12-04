@@ -115,7 +115,7 @@ public sealed class VignettePlusEffect : BoltEffect
 {
     public VignettePlusEffect()
     {
-        Add(EffectProperty.PaletteColorProperty("Color", "Vignette colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color", "Vignette colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Double("Radius", "Transition size", 0.5, 0.0, 1.0, 0.01));
         Add(EffectProperty.Double("Strength", "Strength", 0.5, 0.0, 1.0, 0.01));
     }

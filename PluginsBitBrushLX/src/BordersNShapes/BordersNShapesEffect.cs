@@ -130,8 +130,9 @@ public sealed class BordersNShapesEffect : EffectBase
         Add(EffectProperty.Enum("Shape", "Shape", 0, "Rectangle", "Ellipse", "Arc", "Pie"));
         Add(EffectProperty.Int("Width", "Width", 2, 1, 100));
 
-        // As in the original, the colour starts as the primary palette colour and is used opaque.
-        Add(EffectProperty.PaletteColorProperty("Color", "Color", PaletteColor.Primary));
+        // As in the original, the colour starts as the primary palette colour, is used opaque and is
+        // edited with a colour wheel.
+        Add(EffectProperty.PaletteColorProperty("Color", "Color", PaletteColor.Primary).AsColorWheel());
 
         Add(EffectProperty.Enum(
             "DashPattern",
@@ -144,15 +145,16 @@ public sealed class BordersNShapesEffect : EffectBase
             "Dash Dot Dot",
             "Dash Dash Dot",
             "Dash Dash Dot Dot"));
-        Add(EffectProperty.Enum("DashCaps", "Pattern Caps", 0, "Flat", "Round", "Triangle"));
-        Add(EffectProperty.Double("Spacing", "Spacing", 1.0, 0.0, 10.0, 0.1));
+        // The original's rules: pattern caps and spacing are read-only for a solid line.
+        Add(EffectProperty.Enum("DashCaps", "Pattern Caps", 0, "Flat", "Round", "Triangle").DisabledIf("DashPattern", 0));
+        Add(EffectProperty.Double("Spacing", "Spacing", 1.0, 0.0, 10.0, 0.1).DisabledIf("DashPattern", 0));
         Add(EffectProperty.Enum("AAMode", "Anti-aliasing", 1, "Off", "2x", "4x", "8x"));
 
-        // The sweeps run 0 to 360 degrees, so they cannot use the Angle helper, which stops at 180.
-        // The original labelled the first one "Sweep" and left the second one unlabelled; the port
-        // gives the second a name so the settings list stays readable.
-        Add(EffectProperty.Double("StartSweep", "Sweep", 0.0, 0.0, 360.0, 1.0));
-        Add(EffectProperty.Double("EndSweep", "Sweep end", 90.0, 0.0, 360.0, 1.0));
+        // The sweeps are angle choosers over 0..360, the first captioned "Sweep" and the second
+        // without a caption, as in the original. They only apply to an arc or a pie, and the
+        // line caps only to an arc, so the original made them read-only otherwise.
+        Add(EffectProperty.Angle("StartSweep", "Sweep", 0.0, 0.0, 360.0).EnabledIf("Shape", 2, 3));
+        Add(EffectProperty.Angle("EndSweep", "", 90.0, 0.0, 360.0).EnabledIf("Shape", 2, 3));
         Add(EffectProperty.Enum(
             "EndCaps",
             "Line Caps",
@@ -163,7 +165,7 @@ public sealed class BordersNShapesEffect : EffectBase
             "Square Anchor",
             "Round Anchor",
             "Diamond Anchor",
-            "Arrow Anchor"));
+            "Arrow Anchor").EnabledIf("Shape", 2));
     }
 
     /// <inheritdoc />

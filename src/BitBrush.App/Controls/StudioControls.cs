@@ -474,3 +474,165 @@ public sealed class StudioPanPicker : Control
         FractionChanged?.Invoke(_x, _y);
     }
 }
+
+/// <summary>
+/// Inline colour wheel for an effect colour, like Paint.NET's property colour wheel: hue around the circle,
+/// saturation from the centre out, and a brightness bar beside it. Alpha is kept as it is.
+/// </summary>
+public sealed class StudioColorWheel : Control
+{
+    private const double BarWidth = 12;
+    private const double Gap = 10;
+    private Avalonia.Media.Imaging.WriteableBitmap? _wheel;
+    private double _h, _s, _v = 1;
+    private byte _alpha = 255;
+    private int _drag; // 0 none, 1 wheel, 2 brightness bar
+
+    public StudioColorWheel()
+    {
+        Width = 92 + Gap + BarWidth;
+        Height = 92;
+        Cursor = new Cursor(StandardCursorType.Cross);
+    }
+
+    public event Action<BitBrush.Core.ColorBgra>? ColorChanged;
+
+    public BitBrush.Core.ColorBgra Color
+    {
+        get => FromHsv(_h, _s, _v, _alpha);
+        set
+        {
+            (_h, _s, _v) = ToHsv(value);
+            _alpha = value.A;
+            InvalidateVisual();
+        }
+    }
+
+    private double Diameter => Math.Min(Bounds.Height, Bounds.Width - Gap - BarWidth);
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        double d = Diameter;
+        if (d < 8) return;
+        int size = (int)Math.Round(d);
+        if (_wheel is null || _wheel.PixelSize.Width != size) _wheel = BuildWheel(size);
+        context.DrawImage(_wheel, new Rect(0, 0, size, size));
+        double r = d / 2;
+        double angle = _h * Math.PI / 180;
+        var marker = new Point(r + Math.Cos(angle) * _s * (r - 1), r - Math.Sin(angle) * _s * (r - 1));
+        context.DrawEllipse(null, new Pen(Brushes.Black, 2.5), marker, 4.5, 4.5);
+        context.DrawEllipse(null, new Pen(Brushes.White, 1.2), marker, 4.5, 4.5);
+
+        var bar = new Rect(d + Gap, 0, BarWidth, d);
+        var pure = FromHsv(_h, _s, 1, 255);
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Avalonia.Media.Color.FromRgb(pure.R, pure.G, pure.B), 0), new GradientStop(Colors.Black, 1) },
+        };
+        context.DrawRectangle(brush, new Pen(new SolidColorBrush(Avalonia.Media.Color.FromArgb(90, 128, 128, 128)), 1), bar, 3, 3);
+        double y = (1 - _v) * d;
+        context.DrawRectangle(Brushes.White, new Pen(Brushes.Black, 1), new Rect(bar.X - 2, Math.Clamp(y - 2, -1, d - 3), BarWidth + 4, 4), 1, 1);
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        var p = e.GetPosition(this);
+        _drag = p.X > Diameter + Gap / 2 ? 2 : 1;
+        e.Pointer.Capture(this);
+        Update(p);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_drag == 0) return;
+        Update(e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_drag == 0) return;
+        _drag = 0;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    private void Update(Point p)
+    {
+        double d = Diameter, r = d / 2;
+        if (_drag == 2)
+        {
+            _v = Math.Clamp(1 - p.Y / d, 0, 1);
+        }
+        else
+        {
+            double dx = p.X - r, dy = r - p.Y;
+            _s = Math.Clamp(Math.Sqrt(dx * dx + dy * dy) / (r - 1), 0, 1);
+            double h = Math.Atan2(dy, dx) * 180 / Math.PI;
+            _h = h < 0 ? h + 360 : h;
+            // Picking on the wheel at zero brightness would look like nothing happened.
+            if (_v < 0.05) _v = 1;
+        }
+        InvalidateVisual();
+        ColorChanged?.Invoke(Color);
+    }
+
+    private static Avalonia.Media.Imaging.WriteableBitmap BuildWheel(int size)
+    {
+        using var surface = new BitBrush.Core.Surface(size, size);
+        double r = size / 2.0;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                double dx = x + 0.5 - r, dy = r - (y + 0.5);
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                // One pixel of anti-aliasing at the rim.
+                double cover = Math.Clamp(r - dist, 0, 1);
+                if (cover <= 0) continue;
+                double h = Math.Atan2(dy, dx) * 180 / Math.PI;
+                surface[x, y] = FromHsv(h < 0 ? h + 360 : h, Math.Min(1, dist / (r - 1)), 1, (byte)Math.Round(cover * 255));
+            }
+        }
+        return BitBrush.App.Services.BitmapHelper.ToWriteableBitmap(surface);
+    }
+
+    private static (double H, double S, double V) ToHsv(BitBrush.Core.ColorBgra c)
+    {
+        double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), delta = max - min;
+        double h = 0;
+        if (delta > 0)
+        {
+            if (max == r) h = 60 * (((g - b) / delta) % 6);
+            else if (max == g) h = 60 * ((b - r) / delta + 2);
+            else h = 60 * ((r - g) / delta + 4);
+        }
+        if (h < 0) h += 360;
+        return (h, max == 0 ? 0 : delta / max, max);
+    }
+
+    private static BitBrush.Core.ColorBgra FromHsv(double h, double s, double v, byte alpha)
+    {
+        double c = v * s, x = c * (1 - Math.Abs(h / 60 % 2 - 1)), m = v - c;
+        (double r, double g, double b) = (h % 360) switch
+        {
+            < 60 => (c, x, 0.0),
+            < 120 => (x, c, 0.0),
+            < 180 => (0.0, c, x),
+            < 240 => (0.0, x, c),
+            < 300 => (x, 0.0, c),
+            _ => (c, 0.0, x),
+        };
+        static byte B(double v) => (byte)Math.Clamp(Math.Round(v * 255), 0, 255);
+        return new BitBrush.Core.ColorBgra(B(b + m), B(g + m), B(r + m), alpha);
+    }
+}

@@ -484,8 +484,7 @@ static int CheckSemantics(List<IEffect> effects)
         using var source = new Surface(5, 5);
         source[2, 2] = new ColorBgra(255, 255, 255, 255);
         var config = new EffectConfig(shadow.Properties);
-        config["OffsetX"] = 0;
-        config["OffsetY"] = 0;
+        config["Offset"] = new PointD(0, 0);
         config["WideningRadius"] = 0;
         config["BlurRadius"] = 0;
         config["ShadowColor"] = ColorBgra.Black;

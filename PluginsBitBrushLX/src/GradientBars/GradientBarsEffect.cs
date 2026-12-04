@@ -41,14 +41,15 @@ public sealed class GradientBarsEffect : EffectBase
         //
         // As in the original, the colours start as the current primary and secondary palette colours
         // (used opaque) and the two alpha values start as those colours' alphas.
-        Add(EffectProperty.PaletteColorProperty("Color1", "", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("Color1", "", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.PaletteAlpha("Alpha1", "Alpha", PaletteColor.Primary));
-        Add(EffectProperty.PaletteColorProperty("Color2", "", PaletteColor.Secondary));
+        Add(EffectProperty.PaletteColorProperty("Color2", "", PaletteColor.Secondary).AsColorWheel());
         Add(EffectProperty.PaletteAlpha("Alpha2", "Alpha", PaletteColor.Secondary));
         Add(EffectProperty.Bool("GammaAdjust", "Gamma-adjusted color blend", false));
         Add(EffectProperty.Int("Width", "Width", 1, 1, 100));
         Add(EffectProperty.Int("Spacing", "Spacing", 0, 0, 100));
-        Add(EffectProperty.Angle("Angle", "Angle", 90.0, 0.0, 360.0));
+        // The original shows the angle chooser without a caption.
+        Add(EffectProperty.Angle("Angle", "", 90.0, 0.0, 360.0));
         Add(EffectProperty.Double("Skew", "Skew", 0.0, -45.0, 45.0, 0.5, "degrees"));
         Add(EffectProperty.Double("Scale", "Scale", 1.0, 0.01, 10.0, 0.1));
         Add(EffectProperty.Double("Alignment", "Alignment", 0.0, 0.0, 1.0, 0.05));

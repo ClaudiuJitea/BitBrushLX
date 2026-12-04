@@ -200,7 +200,7 @@ public sealed class BlackAndWhitePlusEffect : BoltEffect
         Add(EffectProperty.Int("Brightness", "Brightness", 0, -100, 100));
         Add(EffectProperty.Int("Contrast", "Contrast", 0, -100, 100));
         Add(EffectProperty.Enum("Blend", "Blend with colour", 0, BlendNames));
-        Add(EffectProperty.PaletteColorProperty("BlendColor", "Colour", PaletteColor.Primary));
+        Add(EffectProperty.PaletteColorProperty("BlendColor", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Bool("SwapInputs", "Swap blend inputs", false));
     }
 

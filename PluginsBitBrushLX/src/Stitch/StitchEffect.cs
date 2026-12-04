@@ -41,7 +41,7 @@ public sealed class StitchEffect : EffectBase
         Add(EffectProperty.Int("Width", "Width", 1, 1, 100));
         Add(EffectProperty.Angle("Angle1", "Angle 1", 45.0));
         Add(EffectProperty.Angle("Angle2", "Angle 2", -45.0));
-        Add(EffectProperty.Int("Seed", "Randomize seed", 0, 0, 255));
+        Add(EffectProperty.Action("Seed", "Randomize"));
     }
 
     public override string Id => "pluginsbitbrushlx.stitch.distort";
