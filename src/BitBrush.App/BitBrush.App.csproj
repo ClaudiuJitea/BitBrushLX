@@ -29,4 +29,12 @@
     <ProjectReference Include="..\BitBrush.Tools\BitBrush.Tools.csproj" />
     <ProjectReference Include="..\BitBrush.Plugins.Abstractions\BitBrush.Plugins.Abstractions.csproj" />
   </ItemGroup>
+  <!-- The bundled plugin pack, in the Effects folder beside the app as the packages install it, so
+       `dotnet run` shows the same menus as an installed build. -->
+  <ItemGroup>
+    <None Include="..\..\PluginsBitBrushLX\dist\PluginsBitBrushLX.*.dll"
+          Link="Effects\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
 </Project>
