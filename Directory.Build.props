@@ -8,7 +8,7 @@
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>true</InvariantGlobalization>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.2.5</Version>
+    <Version>0.2.6</Version>
     <AvaloniaVersion>11.3.12</AvaloniaVersion>
   </PropertyGroup>
 </Project>
