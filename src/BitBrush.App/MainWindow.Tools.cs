@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using BitBrush.Core;
 using BitBrush.Tools;
 
@@ -120,8 +121,59 @@ public sealed partial class MainWindow
     private TextBox? _textOptionBox;
     private bool _syncingTextOption;
 
+    /// <summary>Options lent to the overflow flyout while it is open, in bar order.</summary>
+    private readonly List<Control> _overflowLent = new();
+    private bool _overflowOpen;
+    private Flyout OptionsOverflowFlyout => (Flyout)OptionsOverflowButton.Flyout!;
+
+    /// <summary>
+    /// Options that do not fit on the one-line bar sit behind the » button: opening it lends them to its
+    /// flyout, closing it gives them back to the bar.
+    /// </summary>
+    private void InitializeOptionsOverflow()
+    {
+        OptionsOverflowButton.Content = Controls.ToolIcons.CreateActionIcon("more-options", 14);
+        OptionsBar.OverflowChanged += () => Dispatcher.UIThread.Post(UpdateOptionsOverflowButton);
+        OptionsOverflowFlyout.Opening += (_, _) =>
+        {
+            _overflowOpen = true;
+            int first = OptionsBar.FirstHidden;
+            var lent = OptionsBar.Children.Skip(first).ToList();
+            OptionsBar.Children.RemoveRange(first, lent.Count);
+            foreach (var c in lent)
+            {
+                _overflowLent.Add(c);
+                // Dividers separate options on a line; in the column they would be noise.
+                if (Controls.OptionsBarPanel.IsDivider(c)) continue;
+                c.HorizontalAlignment = HorizontalAlignment.Left;
+                OptionsOverflowPanel.Children.Add(c);
+            }
+        };
+        OptionsOverflowFlyout.Closed += (_, _) => ReturnOverflowOptions();
+    }
+
+    private void ReturnOverflowOptions()
+    {
+        OptionsOverflowPanel.Children.Clear();
+        OptionsBar.Children.AddRange(_overflowLent);
+        _overflowLent.Clear();
+        _overflowOpen = false;
+        UpdateOptionsOverflowButton();
+    }
+
+    private void UpdateOptionsOverflowButton()
+    {
+        if (_overflowOpen) return;
+        OptionsOverflowButton.IsVisible = OptionsBar.FirstHidden < OptionsBar.Children.Count;
+    }
+
     private void BuildOptionsBar()
     {
+        if (_overflowOpen)
+        {
+            OptionsOverflowFlyout.Hide();
+            if (_overflowOpen) ReturnOverflowOptions();
+        }
         OptionsBar.Children.Clear();
         _textOptionBox = null;
         if (_active?.ActiveTool is not { } tool) return;

@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
         WireCanvas();
         InitializePalette();
         InitializeInspectorLayout();
-        EnableWheelHorizontalScroll(OptionsBar, OptionsBarScroller);
+        InitializeOptionsOverflow();
         EnableWheelHorizontalScroll(TabStripContent, TabStripScroller);
         EnableEdgeFade(TabStripScroller);
         LoadPlugins();

@@ -247,6 +247,10 @@ public static class ToolIcons
             case "minus":
                 c.Add(StrokePath("M 5 12 H 19", A));
                 break;
+            case "more-options":
+                // Double chevron: more of the bar continues to the right.
+                c.Add(StrokePath("M 6.5 7 L 11.5 12 L 6.5 17 M 12.5 7 L 17.5 12 L 12.5 17", A));
+                break;
             case "reset-value":
                 // Counter-clockwise arrow: a three-quarter arc with its head at the top left.
                 c.Add(StrokePath("M 6.5 8.5 A 7.5 7.5 0 1 1 5 13.5 M 6.5 3.5 V 8.5 H 11.5", A));

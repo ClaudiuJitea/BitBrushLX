@@ -157,22 +157,32 @@
     </Border>
 
     <!-- Main Workspace -->
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+    <Grid Grid.Row="1" RowDefinitions="Auto,*" ColumnDefinitions="Auto,*,Auto">
+      <!-- Tool options: one line across the whole window; options that do not fit go behind the » button -->
+      <Border Grid.Row="0" Grid.ColumnSpan="3" Background="{DynamicResource StudioBg2}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" MinHeight="42">
+        <Grid ColumnDefinitions="*,Auto" Margin="10,4,6,4">
+          <controls:OptionsBarPanel x:Name="OptionsBar" Grid.Column="0" VerticalAlignment="Center" ClipToBounds="True"/>
+          <Button x:Name="OptionsOverflowButton" Grid.Column="1" Classes="icon-btn" Margin="6,0,0,0"
+                  IsVisible="False" VerticalAlignment="Center" ToolTip.Tip="More options">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel x:Name="OptionsOverflowPanel" Spacing="8" Margin="4"/>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </Grid>
+      </Border>
+
       <!-- Left Tool Dock -->
-      <Border x:Name="ToolsPanel" Grid.Column="0" Width="52" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
+      <Border x:Name="ToolsPanel" Grid.Row="1" Grid.Column="0" Width="52" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
         <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="ToolButtons" Margin="7,8" Spacing="3"/>
         </ScrollViewer>
       </Border>
 
-      <!-- Center Options Bar + Canvas -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*">
-        <Border Grid.Row="0" Background="{DynamicResource StudioBg2}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" MinHeight="42">
-          <ScrollViewer x:Name="OptionsBarScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="OptionsBar" Orientation="Horizontal" Margin="10,4" Spacing="8" VerticalAlignment="Center"/>
-          </ScrollViewer>
-        </Border>
-        <Grid Grid.Row="1" RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
+      <!-- Center Canvas -->
+      <Grid Grid.Row="1" Grid.Column="1">
+        <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
           <Border x:Name="RulerCornerHost" Grid.Row="0" Grid.Column="0" Width="22" Height="22"
                   Background="{DynamicResource StudioRulerBg}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,1">
             <TextBlock x:Name="RulerCornerUnit" Text="px" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource StudioTextMuted}"
@@ -191,7 +201,7 @@
       </Grid>
 
       <!-- Right Studio Inspector: floating cards on the workspace background -->
-      <Border x:Name="RightPanel" Grid.Column="2" Width="312" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1,0,0,0" Padding="8">
+      <Border x:Name="RightPanel" Grid.Row="1" Grid.Column="2" Width="312" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1,0,0,0" Padding="8">
         <Grid x:Name="InspectorGrid" RowDefinitions="Auto,8,*,Auto,190">
           <!-- Colors -->
           <Border x:Name="ColorsPanel" Grid.Row="0" Classes="panel-card">
