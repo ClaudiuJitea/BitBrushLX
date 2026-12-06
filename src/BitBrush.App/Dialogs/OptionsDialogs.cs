@@ -286,7 +286,18 @@ public sealed class EffectDialog : Window
     private readonly ProgressBar _progress;
     private readonly TextBlock _status;
     private readonly DispatcherTimer _debounce;
-    private readonly StackPanel _propertiesPanel;
+    private readonly Grid _propertiesPanel;
+    private readonly double _columnWidth;
+    /// <summary>How many columns the settings are spread over, decided once on the first measure.</summary>
+    private int _columns = 1;
+    private bool _columnsDecided;
+    /// <summary>The column each layout unit (keyed by its first property) went to, kept across row rebuilds.</summary>
+    private readonly Dictionary<EffectProperty, int> _unitColumn = new();
+    private readonly List<(EffectProperty Key, Control Unit)> _units = new();
+    private const double ColumnGap = 24;
+    private const double PanelMarginX = 16;
+    /// <summary>Tests: the screen working-area height to lay out for, instead of the real screen's.</summary>
+    public static double? ScreenHeightOverride { get; set; }
     private CancellationTokenSource? _renderCts;
     private Task<WriteableBitmap>? _panThumb;
     private Surface? _result;
@@ -328,6 +339,7 @@ public sealed class EffectDialog : Window
         // Wide editors (curves, gradients) get a little more room; everything else is a narrow column.
         bool wide = effect is LevelsEffect || effect.Properties.Any(p => p.Type is EffectPropertyType.CurveSet or EffectPropertyType.Gradient);
         Dlg.InitModal(this, wide ? 440 : 380);
+        _columnWidth = Width - 2 * PanelMarginX;
         MaxHeight = 760;
 
         _progress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 2, MinHeight = 2, IsVisible = false };
@@ -335,7 +347,7 @@ public sealed class EffectDialog : Window
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _debounce.Tick += (_, _) => { _debounce.Stop(); StartPreview(); };
 
-        _propertiesPanel = new StackPanel { Spacing = 14, Margin = new Thickness(16, 14, 16, 16) };
+        _propertiesPanel = new Grid { Margin = new Thickness(PanelMarginX, 14, PanelMarginX, 16) };
         BuildRows();
 
         var scroll = new ScrollViewer
@@ -408,9 +420,11 @@ public sealed class EffectDialog : Window
 
     private void BuildRows()
     {
+        foreach (var child in _propertiesPanel.Children.OfType<Panel>()) child.Children.Clear();
         _propertiesPanel.Children.Clear();
         _editors.Clear();
         _rows.Clear();
+        _units.Clear();
         if (_effect is LevelsEffect)
         {
             // Levels has its own editor (histograms and point sliders) instead of one row per property.
@@ -423,14 +437,152 @@ public sealed class EffectDialog : Window
             _propertiesPanel.Children.Add(levels);
             return;
         }
-        foreach (var property in _effect.Properties)
+        var props = _effect.Properties;
+        for (int i = 0; i < props.Count; i++)
         {
+            var property = props[i];
             var row = BuildEditor(property);
             _rows[property] = row;
-            _propertiesPanel.Children.Add(row);
+            // Two check boxes in a row share one line, side by side.
+            if (property.Type == EffectPropertyType.Bool && i + 1 < props.Count && props[i + 1].Type == EffectPropertyType.Bool)
+            {
+                var next = props[++i];
+                var nextRow = BuildEditor(next);
+                _rows[next] = nextRow;
+                var pair = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
+                Grid.SetColumn(nextRow, 2);
+                pair.Children.Add(row);
+                pair.Children.Add(nextRow);
+                _units.Add((property, pair));
+                continue;
+            }
+            // A row without a caption continues the setting above it, so the two never land in different columns.
+            if (_units.Count > 0 && string.IsNullOrEmpty(property.DisplayName) && property.Type != EffectPropertyType.Action)
+            {
+                var (key, prev) = _units[^1];
+                if (prev is not StackPanel { Tag: "glued" } glued)
+                {
+                    glued = new StackPanel { Spacing = 14, Tag = "glued", Children = { prev } };
+                    _units[^1] = (key, glued);
+                }
+                glued.Children.Add(row);
+                continue;
+            }
+            _units.Add((property, row));
         }
+        PlaceUnits();
         if (_effect is PosterizeEffect) LinkPosterizeSliders();
         UpdateEnabled();
+    }
+
+    /// <summary>Put the layout units into <see cref="_columns"/> stacked columns, each unit in its remembered column.</summary>
+    private void PlaceUnits()
+    {
+        foreach (var child in _propertiesPanel.Children.OfType<Panel>()) child.Children.Clear();
+        _propertiesPanel.Children.Clear();
+        _propertiesPanel.ColumnDefinitions.Clear();
+        var stacks = new StackPanel[_columns];
+        for (int c = 0; c < _columns; c++)
+        {
+            if (c > 0) _propertiesPanel.ColumnDefinitions.Add(new ColumnDefinition(ColumnGap, GridUnitType.Pixel));
+            _propertiesPanel.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            stacks[c] = new StackPanel { Spacing = 14 };
+            Grid.SetColumn(stacks[c], 2 * c);
+            _propertiesPanel.Children.Add(stacks[c]);
+        }
+        foreach (var (key, unit) in _units)
+            stacks[Math.Clamp(_unitColumn.GetValueOrDefault(key), 0, _columns - 1)].Children.Add(unit);
+    }
+
+    /// <summary>
+    /// On the first measure (styles applied, rows sized), spread the settings over more columns, and widen the
+    /// dialog, when one column would be taller than the screen leaves room for: every option stays in view
+    /// without scrolling.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (!_columnsDecided && _units.Count > 1)
+        {
+            _columnsDecided = true;
+            var heights = new double[_units.Count];
+            for (int i = 0; i < _units.Count; i++)
+            {
+                _units[i].Unit.Measure(new Size(_columnWidth, double.PositiveInfinity));
+                heights[i] = _units[i].Unit.DesiredSize.Height;
+            }
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            double screenHeight = ScreenHeightOverride ?? (screen is null ? 900 : screen.WorkingArea.Height / screen.Scaling);
+            double screenWidth = screen is null ? 1600 : screen.WorkingArea.Width / screen.Scaling;
+            double maxWindow = Math.Max(MaxHeight, screenHeight - 60);
+            // Title bar, footer, progress bar and the panel's own margins.
+            double room = maxWindow - 120;
+            int maxColumns = Math.Clamp((int)((screenWidth - 40) / (_columnWidth + ColumnGap)), 1, 3);
+            int columns = 1;
+            int[] split = Split(heights, 1, out double tallest);
+            while (tallest > room && columns < maxColumns)
+            {
+                columns++;
+                split = Split(heights, columns, out tallest);
+            }
+            if (columns > 1)
+            {
+                _columns = columns;
+                for (int i = 0; i < _units.Count; i++) _unitColumn[_units[i].Key] = split[i];
+                PlaceUnits();
+                // Width set during layout does not resize the window: fix the panel's width and let the
+                // window size itself around it.
+                _propertiesPanel.Width = columns * _columnWidth + (columns - 1) * ColumnGap;
+                Width = double.NaN;
+                SizeToContent = SizeToContent.WidthAndHeight;
+                MaxHeight = maxWindow;
+            }
+            else if (tallest > MaxHeight - 120)
+            {
+                // One column still fits once the dialog may use the screen's height.
+                MaxHeight = maxWindow;
+            }
+        }
+        return base.MeasureOverride(availableSize);
+    }
+
+    /// <summary>
+    /// Cut the units, in order, into <paramref name="columns"/> runs with the shortest tallest column; returns
+    /// each unit's column and that height.
+    /// </summary>
+    private static int[] Split(double[] heights, int columns, out double tallest)
+    {
+        const double spacing = 14;
+        int n = heights.Length;
+        // best[k, i]: the smallest tallest column for the first i units in k columns.
+        var best = new double[columns + 1, n + 1];
+        var cut = new int[columns + 1, n + 1];
+        for (int k = 0; k <= columns; k++)
+            for (int i = 0; i <= n; i++) best[k, i] = double.PositiveInfinity;
+        best[0, 0] = 0;
+        for (int k = 1; k <= columns; k++)
+        {
+            for (int i = 0; i <= n; i++)
+            {
+                double run = 0;
+                for (int j = i; j >= 0; j--)
+                {
+                    // Units j..i-1 form column k.
+                    if (j < i) run += heights[j] + (j < i - 1 ? spacing : 0);
+                    if (double.IsPositiveInfinity(best[k - 1, j])) continue;
+                    double v = Math.Max(best[k - 1, j], run);
+                    if (v < best[k, i]) { best[k, i] = v; cut[k, i] = j; }
+                }
+            }
+        }
+        tallest = best[columns, n];
+        var result = new int[n];
+        for (int k = columns, i = n; k >= 1; k--)
+        {
+            int j = cut[k, i];
+            for (int u = j; u < i; u++) result[u] = k - 1;
+            i = j;
+        }
+        return result;
     }
 
     /// <summary>Put one setting back to its default; the rows are rebuilt from the config.</summary>
