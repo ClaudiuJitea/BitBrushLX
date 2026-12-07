@@ -568,7 +568,7 @@ public sealed class LineCurveTool : StrokeToolBase
         var rect = ShapeRenderer.DrawCurve(context.ActiveLayer.Surface, _pts,
             Math.Max(1, context.Options.PenWidth), PaintColor, context.Options.BlendMode, context.Options.Opacity,
             context.Options.Antialiasing, context.Document.Selection.IsEmpty ? null : context.Document.Selection,
-            context.Options.DashStyle, context.Options.StartCap, context.Options.EndCap);
+            context.Options.DashStyle, context.Options.StartCap, context.Options.EndCap, context.Options.CapSize / 100.0);
         Dirty = Dirty.Union(rect);
         AnyChange = true;
     }

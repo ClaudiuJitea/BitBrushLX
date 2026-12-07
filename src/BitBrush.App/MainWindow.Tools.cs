@@ -287,8 +287,10 @@ public sealed partial class MainWindow
                 void UpdateCurve() { if (_active?.ActiveTool is LineCurveTool { IsActive: true } lc) lc.UpdateOptions(_active.Context); }
                 AddNumberOption("Width", _options.PenWidth, 1, 200, v => { _options.PenWidth = v; UpdateCurve(); });
                 AddComboOption("Dash", dashes, dashIdx, i => { _options.DashStyle = dashes[i]; UpdateCurve(); });
-                AddComboOption("Start cap", new[] { "Flat", "Round" }, _options.StartCap == "Round" ? 1 : 0, i => { _options.StartCap = i == 0 ? "Flat" : "Round"; UpdateCurve(); });
-                AddComboOption("End cap", new[] { "Flat", "Round" }, _options.EndCap == "Round" ? 1 : 0, i => { _options.EndCap = i == 0 ? "Flat" : "Round"; UpdateCurve(); });
+                var caps = ShapeRenderer.CapStyles;
+                AddComboOption("Start cap", caps, Math.Max(0, Array.IndexOf(caps, _options.StartCap)), i => { _options.StartCap = caps[i]; UpdateCurve(); });
+                AddComboOption("End cap", caps, Math.Max(0, Array.IndexOf(caps, _options.EndCap)), i => { _options.EndCap = caps[i]; UpdateCurve(); });
+                AddNumberOption("Cap size %", _options.CapSize, 25, 400, v => { _options.CapSize = v; UpdateCurve(); }, 10);
                 AddOptionDivider();
                 var applyBtn = new Button { Content = "Apply", Classes = { "accent" }, Height = 26, Padding = new Thickness(10, 0), FontSize = 11.5, VerticalContentAlignment = VerticalAlignment.Center };
                 applyBtn.Click += (_, _) => CommitCurrentTool();

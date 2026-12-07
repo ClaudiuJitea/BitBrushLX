@@ -48,6 +48,8 @@ public sealed class ToolOptions
     public string DashStyle { get; set; } = "Solid";
     public string StartCap { get; set; } = "Flat";
     public string EndCap { get; set; } = "Flat";
+    /// <summary>Size of decorative line caps (arrowheads, circle, diamond, bar), in percent of their default.</summary>
+    public double CapSize { get; set; } = 100;
     public string TextContent { get; set; } = string.Empty;
     public string FontFamily { get; set; } = "Sans";
     public double FontSize { get; set; } = 36;

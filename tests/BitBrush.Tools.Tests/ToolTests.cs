@@ -516,6 +516,53 @@ public sealed class ToolTests
     }
 
     [Fact]
+    public void Curve_FlatCapStaysFlatOnSampledCurve()
+    {
+        // Four collinear control points make a Catmull-Rom curve sampled into short segments with round joints;
+        // the joints just inside each end used to bulge past the flat cap, so a "Flat" end rendered round.
+        using var surface = new Surface(200, 80);
+        var pts = new[] { new System.Numerics.Vector2(40, 40), new(80, 40), new(120, 40), new(160, 40) };
+        ShapeRenderer.DrawCurve(surface, pts, 30, ColorBgra.Black, LayerBlendMode.Normal, 255, true, null);
+        Assert.Equal(255, surface[100, 40].A);
+        Assert.Equal(255, surface[40, 27].A);  // full width right at the flat start
+        Assert.Equal(0, surface[37, 40].A);    // nothing beyond the start
+        Assert.Equal(0, surface[162, 40].A);   // nothing beyond the end
+    }
+
+    [Theory]
+    [InlineData("Arrow")]
+    [InlineData("Stealth Arrow")]
+    [InlineData("Open Arrow")]
+    [InlineData("Circle")]
+    [InlineData("Diamond")]
+    [InlineData("Bar")]
+    public void Line_DecorativeEndCapIsWiderThanTheLine(string cap)
+    {
+        using var surface = new Surface(200, 100);
+        ShapeRenderer.DrawLine(surface, 20, 50, 170, 50, 6, ColorBgra.Black, LayerBlendMode.Normal, 255, true, null,
+            endCap: cap);
+        int TopmostPaintedY(int x)
+        {
+            for (int y = 0; y < surface.Height; y++) if (surface[x, y].A > 128) return y;
+            return -1;
+        }
+        Assert.Equal(47, TopmostPaintedY(60));               // plain 6 px line in the middle
+        int capTop = Enumerable.Range(140, 30).Select(TopmostPaintedY).Where(y => y >= 0).Min();
+        Assert.True(capTop <= 44, $"{cap}: cap top {capTop} is no wider than the line");
+        Assert.Equal(-1, TopmostPaintedY(176));              // the cap ends at the line's end point
+        Assert.Equal(47, TopmostPaintedY(25));               // the start stays a plain flat end
+    }
+
+    [Fact]
+    public void Line_ArrowCapsShorterThanTheHeadsStillDraw()
+    {
+        using var surface = new Surface(60, 60);
+        var dirty = ShapeRenderer.DrawLine(surface, 25, 30, 32, 30, 4, ColorBgra.Black, LayerBlendMode.Normal, 255, true, null,
+            startCap: "Arrow", endCap: "Arrow");
+        Assert.False(dirty.IsEmpty);
+    }
+
+    [Fact]
     public void Shapes_ShrinkingPreviewLeavesNoResidue()
     {
         var (doc, context, _) = MakeContext();
