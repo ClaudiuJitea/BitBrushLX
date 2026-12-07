@@ -22,7 +22,7 @@ internal static class SkiaCodec
         return surface;
     }
 
-    public static void WriteSurface(Stream stream, Surface surface, SKEncodedImageFormat format, int quality, bool lossless = false)
+    public static void WriteSurface(Stream stream, Surface surface, SKEncodedImageFormat format, int quality)
     {
         var info = new SKImageInfo(surface.Width, surface.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
         var bytes = MemoryMarshal.AsBytes(surface.Pixels.AsSpan()).ToArray();
@@ -31,8 +31,6 @@ internal static class SkiaCodec
         if (data is null) throw new InvalidOperationException($"Skia encoder rejected {format}.");
         data.SaveTo(stream);
     }
-
-    public static Surface DecodeToDocument(Surface surface) => surface;
 }
 
 public sealed class PngFileType : IFileType

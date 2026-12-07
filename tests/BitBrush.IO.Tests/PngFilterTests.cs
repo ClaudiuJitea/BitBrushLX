@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.Text;
 using BitBrush.Core;
-using BitBrush.IO;
 using Xunit;
 
 namespace BitBrush.IO.Tests;

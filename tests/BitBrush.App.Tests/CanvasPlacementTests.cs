@@ -1,6 +1,5 @@
 using Avalonia.Threading;
 using BitBrush.App.Controls;
-using BitBrush.Core;
 using Xunit;
 
 namespace BitBrush.App.Tests;

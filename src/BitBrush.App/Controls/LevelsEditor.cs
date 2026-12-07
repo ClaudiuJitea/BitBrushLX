@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using BitBrush.Core;
 using BitBrush.Imaging;
 
 namespace BitBrush.App.Controls;

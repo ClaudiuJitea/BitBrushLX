@@ -25,7 +25,6 @@ public sealed class AppSettings
     public Dictionary<string, string> ToolDefaults { get; set; } = new();
     public bool ShowPixelGrid { get; set; }
     public bool ShowRulers { get; set; } = true;
-    public bool AntialiasedSelectionOutline { get; set; } = true;
     public bool AutosaveRecovery { get; set; } = true;
     public int AutosaveSeconds { get; set; } = 60;
     public double CheckerboardBrightness { get; set; } = 0.55;
@@ -33,7 +32,6 @@ public sealed class AppSettings
     public string? LastDirectory { get; set; }
     public string DefaultResampling { get; set; } = "AdaptiveBestQuality";
     public WindowPlacement Window { get; set; } = new();
-    public bool ShowRulersDefault { get; set; } = true;
     /// <summary>Check GitHub for a newer release on startup, at most once a day.</summary>
     public bool CheckForUpdates { get; set; } = true;
     public DateTime? LastUpdateCheckUtc { get; set; }

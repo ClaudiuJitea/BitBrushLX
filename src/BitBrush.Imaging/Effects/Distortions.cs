@@ -148,11 +148,6 @@ internal static class Warp
     }
 }
 
-internal static class EdgeChoices
-{
-    public static readonly string[] Names = { "Clamp", "Reflect", "Wrap", "Transparent" };
-}
-
 public sealed class BulgeEffect : EffectBase
 {
     public BulgeEffect()

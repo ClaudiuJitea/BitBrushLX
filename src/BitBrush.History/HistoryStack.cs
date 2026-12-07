@@ -12,46 +12,12 @@ public static class HistoryNames
     public const string NewLayer = "New Layer";
     public const string DeleteLayer = "Delete Layer";
     public const string DuplicateLayer = "Duplicate Layer";
-    public const string MoveOrigin = "Move Origin";
-    public const string EditGradient = "Edit Gradient";
-    public const string ChangeRepeatType = "Change Repeat Type";
-    public const string ChangeGradientType = "Change Gradient Type";
-    public const string ToggleAlphaMode = "Toggle Alpha Mode";
-    public const string MoveGradient = "Move Gradient";
-    public const string ReverseColors = "Reverse Colors";
-    public const string FinishGradient = "Finish Gradient";
-    public const string Gradient = "Gradient";
     public const string LayerPropertyFormat = "Layer {0}";
-    public const string EditSelection = "Edit Selection";
-    public const string FinishMagicWand = "Finish Magic Wand";
-    public const string MagicWand = "Magic Wand";
     public const string MergeLayerDown = "Merge Layer Down";
     public const string MoveLayerDown = "Move Layer Down";
     public const string MoveLayerToBottom = "Move Layer to Bottom";
     public const string MoveLayerToTop = "Move Layer to Top";
     public const string MoveLayerUp = "Move Layer Up";
-    public const string EditPaintBucket = "Edit Paint Bucket";
-    public const string FinishPaintBucket = "Finish Paint Bucket";
-    public const string PaintBucket = "Paint Bucket";
-    public const string ChangeCurveType = "Change Curve Type";
-    public const string MoveRotationAnchor = "Move Rotation Anchor";
-    public const string ChangeDrawMode = "Change Draw Mode";
-    public const string ToggleAntialiasing = "Toggle Antialiasing";
-    public const string ChangeBlendMode = "Change Blend Mode";
-    public const string ChangeBrushSize = "Change Brush Size";
-    public const string ChangeFill = "Change Fill";
-    public const string ChangeFloodMode = "Change Flood Mode";
-    public const string ChangeGammaMode = "Change Gamma Mode";
-    public const string ChangeSampling = "Change Sampling";
-    public const string ChangeDashStyle = "Change Dash Style";
-    public const string ChangeEndCap = "Change End Cap";
-    public const string ChangeStartCap = "Change Start Cap";
-    public const string ChangeColor = "Change Color";
-    public const string ChangeCornerSize = "Change Corner Size";
-    public const string ChangeSelectionMode = "Change Selection Mode";
-    public const string ChangeSelectionQuality = "Change Selection Quality";
-    public const string ChangeTolerance = "Change Tolerance";
-    public const string ChangeToleranceAlphaMode = "Change Tolerance alpha mode";
     public const string Resize = "Resize";
     public const string CanvasSize = "Canvas Size";
     public const string Crop = "Crop to Selection";
@@ -66,11 +32,6 @@ public static class HistoryNames
     public const string Cut = "Cut";
     public const string EraseSelection = "Erase Selection";
     public const string FillSelection = "Fill Selection";
-    public const string DrawShape = "Shape";
-    public const string Text = "Text";
-    public const string MovePixels = "Move Pixels";
-    public const string MoveSelection = "Move Selection";
-    public const string AdjustLayer = "Adjust Layer";
 }
 
 public interface ISpillableHistoryCommand : IHistoryCommand
@@ -223,8 +184,6 @@ public sealed class HistoryStack : IDisposable
     public int CurrentIndex => _index;
     public bool CanUndo => _index > 0;
     public bool CanRedo => _index < _items.Count;
-    public string? UndoName => CanUndo ? _items[_index - 1].Name : null;
-    public string? RedoName => CanRedo ? _items[_index].Name : null;
     public long EstimatedBytes => _bytes;
 
     public void Push(IHistoryCommand command)

@@ -7,7 +7,6 @@ using Avalonia.Threading;
 using BitBrush.App.Controls;
 using BitBrush.App.Services;
 using BitBrush.Core;
-using BitBrush.IO;
 
 namespace BitBrush.App.Dialogs;
 

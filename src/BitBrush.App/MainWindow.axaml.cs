@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -1140,7 +1139,7 @@ public sealed partial class MainWindow : Window
     private bool FinalizePendingTool()
     {
         FlushPendingMove();
-        if (_active?.ActiveTool is not { IsActive: true } tool) return false;
+        if (_active?.ActiveTool is not { IsActive: true }) return false;
         CommitCurrentTool();
         return true;
     }

@@ -9,7 +9,7 @@ namespace BitBrush.Tools;
 /// </summary>
 public static class ShapeRenderer
 {
-    public static List<Vector2> BuildShape(string kind, RectI rect, double cornerRadius, int points = 5)
+    public static List<Vector2> BuildShape(string kind, RectI rect, double cornerRadius)
     {
         double l = rect.X, t = rect.Y, r = rect.Right, b = rect.Bottom;
         double cx = (l + r) / 2, cy = (t + b) / 2;
@@ -287,14 +287,13 @@ public static class ShapeRenderer
         // Decorative caps are drawn as their own geometry; the line itself is pulled back so it ends inside them.
         var capPolys = new List<List<Vector2>>();
         var capStrokes = new List<StrokeSegment>();
-        double startTrim = 0, endTrim = 0;
         if (!closed)
         {
             double total = PathLength(path);
             var (sTip, sDir) = CapFrame(path, fromEnd: false, CapLength(startCap, half, capScale));
             var (eTip, eDir) = CapFrame(path, fromEnd: true, CapLength(endCap, half, capScale));
-            startTrim = BuildCap(startCap, sTip, sDir, half, capScale, capPolys, capStrokes);
-            endTrim = BuildCap(endCap, eTip, eDir, half, capScale, capPolys, capStrokes);
+            double startTrim = BuildCap(startCap, sTip, sDir, half, capScale, capPolys, capStrokes);
+            double endTrim = BuildCap(endCap, eTip, eDir, half, capScale, capPolys, capStrokes);
             if (startTrim + endTrim >= total - 1e-3)
             {
                 path.Clear();
@@ -393,7 +392,6 @@ public static class ShapeRenderer
             }
             foreach (var poly in capPolys) RasterizePolygon(cov, box, poly, antialias);
             foreach (var sg in capStrokes) RasterizeSegment(cov, box, sg, half, antialias);
-            var dirty = RectI.Empty;
             int dMinX = int.MaxValue, dMinY = int.MaxValue, dMaxX = -1, dMaxY = -1;
             for (int y = box.Y; y < box.Bottom; y++)
             {

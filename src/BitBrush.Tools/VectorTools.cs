@@ -1,6 +1,5 @@
 using System.Numerics;
 using BitBrush.Core;
-using BitBrush.History;
 
 namespace BitBrush.Tools;
 

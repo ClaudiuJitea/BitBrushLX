@@ -418,21 +418,6 @@ public sealed class SelectionMask
     public static SelectionMask FromPolygon(int width, int height, IReadOnlyList<(double X, double Y)> points, SelectionRenderingQuality quality)
         => FromPolygon(width, height, points.Select(p => new Vector2((float)p.X, (float)p.Y)).ToList(), quality);
 
-    private static bool PointInPolygon(IReadOnlyList<Vector2> polygon, float x, float y)
-    {
-        bool inside = false;
-        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
-        {
-            var pi = polygon[i];
-            var pj = polygon[j];
-            if ((pi.Y > y) != (pj.Y > y) && x < (pj.X - pi.X) * (y - pi.Y) / (pj.Y - pi.Y) + pi.X)
-            {
-                inside = !inside;
-            }
-        }
-        return inside;
-    }
-
     /// <summary>
     /// Magic-wand selection. Tolerance is 0..100 mapped to a Euclidean distance in premultiplied or straight
     /// BGRA space.

@@ -98,7 +98,6 @@ public sealed class ToolContext
     public Action<RectI>? Changed { get; init; }
     public Func<TextRenderRequest, Surface>? TextRasterizer { get; init; }
     public Func<TextRenderRequest, int, TextMetrics>? TextMeasurer { get; init; }
-    public Func<string>? ClipboardText { get; init; }
 
     public Layer ActiveLayer => Document.ActiveLayer;
     public SelectionMask Selection => Document.Selection;
@@ -220,6 +219,4 @@ public abstract class ToolBase : ITool
     public virtual void Cancel(ToolContext context) => Active = false;
 
     public virtual void DrawOverlay(ToolOverlay overlay) { }
-
-    protected static Layer? Target(ToolContext c) => c.Document.Layers.Count == 0 ? null : c.ActiveLayer;
 }

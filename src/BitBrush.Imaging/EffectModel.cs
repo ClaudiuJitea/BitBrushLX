@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using BitBrush.Core;
 
 namespace BitBrush.Imaging;

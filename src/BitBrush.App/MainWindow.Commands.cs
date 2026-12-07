@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using BitBrush.App.Dialogs;
@@ -423,13 +421,13 @@ public sealed partial class MainWindow
         StatusMessage.Text = "Selection outline copied. Use Edit › Paste Selection to reuse it.";
     }
 
-    private async void Paste_Click(object? sender, RoutedEventArgs e) => await PasteAsync(newLayer: true);
+    private async void Paste_Click(object? sender, RoutedEventArgs e) => await PasteAsync();
 
-    private async void PasteLayer_Click(object? sender, RoutedEventArgs e) => await PasteAsync(newLayer: true);
+    private async void PasteLayer_Click(object? sender, RoutedEventArgs e) => await PasteAsync();
 
     private async void PasteImage_Click(object? sender, RoutedEventArgs e) => await PasteAsync(newImage: true);
 
-    private async Task PasteAsync(bool newLayer = false, bool newImage = false)
+    private async Task PasteAsync(bool newImage = false)
     {
         FinalizePendingTool();
         var clipboard = Clipboard;

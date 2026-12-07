@@ -1,6 +1,5 @@
 using BitBrush.Core;
 using BitBrush.History;
-using BitBrush.Tools;
 using Xunit;
 
 namespace BitBrush.Tools.Tests;

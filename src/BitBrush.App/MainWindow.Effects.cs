@@ -1,5 +1,3 @@
-using Avalonia;
-using Avalonia.Interactivity;
 using BitBrush.App.Dialogs;
 using BitBrush.App.Services;
 using BitBrush.Core;

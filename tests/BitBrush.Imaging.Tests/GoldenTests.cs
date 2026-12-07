@@ -1,5 +1,4 @@
 using BitBrush.Core;
-using BitBrush.Imaging;
 using BitBrush.IO;
 using Xunit;
 

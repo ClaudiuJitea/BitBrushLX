@@ -22,7 +22,6 @@ public sealed class GradientEditor : Control
     private EffectGradient _gradient;
     private int _selected = -1;
     private int _dragging = -1;
-    private Point _lastPointer;
 
     public GradientEditor(EffectGradient gradient)
     {
@@ -127,7 +126,6 @@ public sealed class GradientEditor : Control
         base.OnPointerPressed(e);
         Focus();
         var p = e.GetPosition(this);
-        _lastPointer = p;
         int nub = NubAt(p);
         var props = e.GetCurrentPoint(this).Properties;
         if (props.IsRightButtonPressed)
@@ -157,7 +155,6 @@ public sealed class GradientEditor : Control
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
-        _lastPointer = p;
         if (_dragging < 0) return;
         var stops = _gradient.Stops.ToList();
         var moved = stops[_dragging] with { Position = PositionAt(p.X) };

@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using BitBrush.Core;
-using BitBrush.Imaging;
 using Xunit;
 
 namespace BitBrush.Imaging.Tests;

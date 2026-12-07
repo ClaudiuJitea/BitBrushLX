@@ -171,13 +171,6 @@ public sealed class ToolEffectCanvas : Control
         InvalidateVisual();
     }
 
-    public void NotifyImageChanged(RectI dirty)
-    {
-        if (_image is null) return;
-        dirty = dirty.Intersect(RectI.Bounds(_imageWidth, _imageHeight));
-        InvalidateVisual();
-    }
-
     public void NotifyAllChanged()
     {
         if (_image is null) return;

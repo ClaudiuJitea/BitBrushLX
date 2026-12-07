@@ -9,7 +9,6 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using BitBrush.App.Controls;
-using BitBrush.App.Dialogs;
 using BitBrush.App.Services;
 using BitBrush.Core;
 using BitBrush.Imaging;
@@ -34,7 +33,6 @@ public sealed class InteractiveEffectDialog : Window
     private readonly TextBlock _status;
     private readonly Button _undo;
     private readonly Button _redo;
-    private readonly Button _zoomLabel;
     private TextBlock? _zoomText;
     private readonly List<(Button Button, string ModeId)> _paletteButtons = new();
     private readonly DispatcherTimer _holdTimer;
@@ -98,7 +96,7 @@ public sealed class InteractiveEffectDialog : Window
             Refresh(_session.PointerHold());
         };
 
-        var toolbar = BuildToolbar(out _undo, out _redo, out _zoomLabel);
+        var toolbar = BuildToolbar(out _undo, out _redo);
         var palette = BuildPalette();
         // Tools with a single brush (Twist, Splatter, Grid Warp) have no palette column at all.
         bool showPalette = _layout.Modes.Count > 1 || _layout.SupportsStateFiles;
@@ -204,7 +202,7 @@ public sealed class InteractiveEffectDialog : Window
         if (dirty.IsEmpty) return;
         _session.Render(_preview, dirty, showFrozenTint: true);
         BitmapHelper.CopyInto(_bitmap, _preview, dirty);
-        _canvas.NotifyImageChanged(dirty);
+        _canvas.NotifyAllChanged();
     }
 
     private void UpdateHistoryButtons()
@@ -252,7 +250,7 @@ public sealed class InteractiveEffectDialog : Window
         }
     }
 
-    private Control BuildToolbar(out Button undo, out Button redo, out Button zoomLabel)
+    private Control BuildToolbar(out Button undo, out Button redo)
     {
         var row = new ToolbarRow();
 
@@ -385,7 +383,6 @@ public sealed class InteractiveEffectDialog : Window
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Center,
         };
-        zoomLabel = zoomButton;
         ToolTip.SetTip(zoomButton, "Zoom");
         var zoomFlyout = DropDownFlyout();
         foreach (double factor in ToolEffectCanvas.ZoomFactors)

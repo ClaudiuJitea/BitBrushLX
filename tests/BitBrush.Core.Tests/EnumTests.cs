@@ -1,4 +1,3 @@
-using BitBrush.Core;
 using Xunit;
 
 namespace BitBrush.Core.Tests;
