@@ -543,7 +543,34 @@ public sealed class AboutDialog : Window
                 Opacity = 0.65,
             });
 
-        var body = new StackPanel { Spacing = 14, Children = { header, infoCard } };
+        const string projectUrl = "https://github.com/ClaudiuJitea/BitBrushLX";
+        var link = new TextBlock
+        {
+            Text = projectUrl,
+            FontSize = 12,
+            TextDecorations = TextDecorations.Underline,
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        link.Bind(TextBlock.ForegroundProperty, link.GetResourceObservable("StudioAccentBrush"));
+        ToolTip.SetTip(link, "Open the project page in your browser");
+        link.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(link).Properties.IsLeftButtonPressed) return;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("xdg-open", projectUrl) { UseShellExecute = false }); }
+            catch (Exception) { /* No browser launcher available; the URL stays visible to copy. */ }
+        };
+        var linkRow = new StackPanel
+        {
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = "Project page", FontSize = 11.5, Opacity = 0.65 },
+                link,
+            },
+        };
+
+        var body = new StackPanel { Spacing = 14, Children = { header, infoCard, linkRow } };
         Content = Dlg.Shell(body, Dlg.MakeButton("Close", Close, primary: true, isCancel: true));
     }
 }
