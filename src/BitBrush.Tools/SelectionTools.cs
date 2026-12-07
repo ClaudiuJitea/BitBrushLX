@@ -78,23 +78,16 @@ public abstract class SelectionToolBase : ToolBase
         overlay.Rectangles.Add((PreviewBounds.X, PreviewBounds.Y, PreviewBounds.Right, PreviewBounds.Bottom));
     }
 
-    protected (double X0, double Y0, double X1, double Y1) Constrain(double x0, double y0, double x1, double y1, PointerInput p)
+    /// <summary>
+    /// Shift is the only shape modifier (square / circle). Ctrl and Alt are kept for the combine mode chosen in
+    /// <see cref="Begin"/>; reading them here as well made Ctrl force a square and Alt grow the shape from its centre,
+    /// so a Union, Exclude or Intersect drag used a different shape than the one the user dragged.
+    /// </summary>
+    protected static (double X0, double Y0, double X1, double Y1) Constrain(double x0, double y0, double x1, double y1, PointerInput p)
     {
         if (p.Shift)
         {
             double size = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
-            x1 = x0 + Math.Sign(x1 - x0) * size;
-            y1 = y0 + Math.Sign(y1 - y0) * size;
-        }
-        if (p.Alt)
-        {
-            double dx = x1 - x0, dy = y1 - y0;
-            x0 -= dx; y0 -= dy;
-        }
-        if (p.Ctrl && Context is not null)
-        {
-            double ratio = Context.Options.SelectionDrawMode == SelectionDrawMode.FixedRatio ? 1.0 : 1.0;
-            double size = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0)) * ratio;
             x1 = x0 + Math.Sign(x1 - x0 == 0 ? 1 : x1 - x0) * size;
             y1 = y0 + Math.Sign(y1 - y0 == 0 ? 1 : y1 - y0) * size;
         }
@@ -108,7 +101,7 @@ public sealed class RectangleSelectTool : SelectionToolBase
 
     public override string Id => "rect-select";
     public override string Name => "Rectangle Select";
-    public override string HelpText => "Click and drag to draw a rectangular selection. Hold shift to constrain to a square.";
+    public override string HelpText => "Drag to select a rectangle; Shift for a square. Ctrl adds, Alt or right-drag subtracts, Ctrl+Alt keeps the overlap.";
 
     protected override void UpdatePreview(ToolContext context, PointerInput p)
     {
@@ -135,7 +128,7 @@ public sealed class EllipseSelectTool : SelectionToolBase
 
     public override string Id => "ellipse-select";
     public override string Name => "Ellipse Select";
-    public override string HelpText => "Click and drag to draw an elliptical selection. Hold shift to constrain to a circle.";
+    public override string HelpText => "Drag to select an ellipse; Shift for a circle. Ctrl adds, Alt or right-drag subtracts, Ctrl+Alt keeps the overlap.";
 
     protected override void UpdatePreview(ToolContext context, PointerInput p)
     {
@@ -165,7 +158,7 @@ public sealed class LassoSelectTool : SelectionToolBase
 {
     public override string Id => "lasso-select";
     public override string Name => "Lasso Select";
-    public override string HelpText => "Click and drag to draw the outline for a selection area.";
+    public override string HelpText => "Drag to draw the outline of a selection. Ctrl adds, Alt or right-drag subtracts, Ctrl+Alt keeps the overlap.";
 
     protected override void UpdatePreview(ToolContext context, PointerInput p) { }
 

@@ -758,4 +758,45 @@ public sealed class ToolTests
         tool.Move(context, new PointerInput(16 + 36 * Math.Cos(a), 16 + 36 * Math.Sin(a), PointerButton.Left, Shift: true));
         Assert.Equal(30, tool.AngleDegrees, 2);
     }
+
+    private static int SelectedCount(Document doc)
+    {
+        int n = 0;
+        for (int y = 0; y < doc.Height; y++)
+            for (int x = 0; x < doc.Width; x++)
+                if (doc.Selection[x, y] > 127) n++;
+        return n;
+    }
+
+    [Theory]
+    [InlineData(false, false, 105)]        // Replace: only the second 15×7 rectangle.
+    [InlineData(true, false, 18 * 18 + 105 - 35)] // Ctrl adds, with the rectangle exactly as dragged (not forced square).
+    [InlineData(false, true, 18 * 18 - 35)] // Alt subtracts the dragged rectangle (not one grown from its centre).
+    [InlineData(true, true, 35)]           // Ctrl+Alt keeps only the 5×7 overlap.
+    public void RectangleSelect_ModifiersOnlyChooseTheCombineMode(bool ctrl, bool alt, int expected)
+    {
+        var (doc, context, _) = MakeContext();
+        var tool = new RectangleSelectTool();
+        tool.Begin(context, new PointerInput(2, 2, PointerButton.Left));
+        tool.Move(context, new PointerInput(20, 20, PointerButton.Left));
+        tool.End(context, new PointerInput(20, 20, PointerButton.Left));
+        tool.Begin(context, new PointerInput(15, 5, PointerButton.Left, Ctrl: ctrl, Alt: alt));
+        tool.Move(context, new PointerInput(30, 12, PointerButton.Left, Ctrl: ctrl, Alt: alt));
+        tool.End(context, new PointerInput(30, 12, PointerButton.Left, Ctrl: ctrl, Alt: alt));
+        Assert.Equal(expected, SelectedCount(doc));
+    }
+
+    [Fact]
+    public void EllipseSelect_CtrlAddsWithoutForcingACircle()
+    {
+        var (doc, context, _) = MakeContext();
+        var tool = new EllipseSelectTool();
+        tool.Begin(context, new PointerInput(2, 12, PointerButton.Left, Ctrl: true));
+        tool.Move(context, new PointerInput(30, 20, PointerButton.Left, Ctrl: true));
+        tool.End(context, new PointerInput(30, 20, PointerButton.Left, Ctrl: true));
+        // A 28×8 ellipse stays flat: nothing selected well above or below it.
+        Assert.True(doc.Selection[16, 16] > 127);
+        Assert.Equal(0, doc.Selection[16, 6]);
+        Assert.Equal(0, doc.Selection[16, 26]);
+    }
 }
