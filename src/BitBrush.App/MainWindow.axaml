@@ -63,7 +63,7 @@
             <MenuItem Header="Select _All" InputGesture="Ctrl+A" Click="SelectAll_Click"/>
             <MenuItem Header="_Deselect" InputGesture="Ctrl+D" Click="Deselect_Click"/>
             <MenuItem Header="_Invert Selection" InputGesture="Ctrl+I" Click="InvertSelection_Click"/>
-            <MenuItem Header="_Erase Selection" Click="EraseSelection_Click"/>
+            <MenuItem Header="_Erase Selection" InputGesture="Delete" Click="EraseSelection_Click"/>
             <MenuItem Header="_Fill Selection" Click="FillSelection_Click"/>
             <MenuItem Header="Cro_p to Selection" InputGesture="Ctrl+Shift+X" Click="CropToSelection_Click"/>
             <Separator/>

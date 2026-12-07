@@ -617,8 +617,22 @@ public sealed partial class MainWindow
         vm.History.Push(command);
         vm.Document.MarkDirty();
         Canvas.RecomposeAll();
+        RefreshAfterPixelCommand(vm);
+    }
+
+    /// <summary>
+    /// What a whole-layer pixel command (Erase or Fill Selection) owes the UI besides the canvas: the history list,
+    /// the layer thumbnail (it stayed white after erasing the Background, so the Layers panel looked unchanged) and
+    /// the tab's unsaved-changes mark.
+    /// </summary>
+    private void RefreshAfterPixelCommand(DocumentVm vm)
+    {
+        vm.RefreshLayerDetails();
         vm.RefreshHistory();
+        UpdateTab(vm);
+        UpdateTitle();
         UpdateStatus();
+        ScheduleThumbnails();
     }
 
     private void FillSelection_Click(object? sender, RoutedEventArgs e)
@@ -645,8 +659,7 @@ public sealed partial class MainWindow
         vm.History.Push(command);
         vm.Document.MarkDirty();
         Canvas.RecomposeAll();
-        vm.RefreshHistory();
-        UpdateStatus();
+        RefreshAfterPixelCommand(vm);
     }
 
     private void CropToSelection_Click(object? sender, RoutedEventArgs e)

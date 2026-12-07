@@ -99,4 +99,26 @@ public sealed class CanvasPlacementTests
             }
         });
     }
+
+    [Fact]
+    public void DeleteWithNoSelection_MakesTheWhiteBackgroundTransparent_AndRefreshesItsThumbnail()
+    {
+        Headless.Run(() =>
+        {
+            var window = ShowWindow();
+            var vm = Field<DocumentVm>(window, "_active");
+            var layer = vm.Document.Layers[0];
+            Assert.Equal(255, layer.Surface[5, 5].A);
+
+            window.GetType().GetMethod("EraseSelection_Click", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .Invoke(window, new object?[] { null, new Avalonia.Interactivity.RoutedEventArgs() });
+            Assert.Equal(0, layer.Surface[5, 5].A);
+            Assert.Equal(0, layer.Surface[layer.Surface.Width - 1, layer.Surface.Height - 1].A);
+            Assert.Equal("Erase Selection", vm.History.Items[^1].Name);
+
+            // The Layers thumbnail is redrawn by a short timer; erasing must start it, or the panel keeps showing white.
+            Assert.True(Field<DispatcherTimer>(window, "_thumbnailTimer").IsEnabled);
+            window.Close();
+        });
+    }
 }
