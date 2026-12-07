@@ -65,9 +65,12 @@ public static class ToolIcons
                 break;
 
             case "paintbrush":
-                c.Add(StrokePath("M 20.5 3.5 L 13 11", 2.0));
-                c.Add(FillPath("M 11.2 9.6 L 14.4 12.8 L 12.9 14.3 L 9.7 11.1 Z"));
-                c.Add(AccentPath("M 9.2 12.4 C 6.7 12.4 5.2 14.2 5.2 16.4 C 5.2 18.2 4.5 19.5 3 20.4 C 6.6 21.5 11.6 20.2 11.6 16.3 C 11.6 15.2 11.2 14.2 10.6 13.6 Z"));
+                // A shorter round brush up in the top-right corner, and the wet accent stroke it has just laid down
+                // as a wave along the bottom. The stroke is what tells it apart from the eyedropper's similar diagonal.
+                c.Add(FillPath("M 19.94 1.94 A 1.5 1.5 0 0 1 22.06 4.06 C 20.51 5.61 20.08 7.17 18.39 8.3 L 15.7 5.61 C 16.83 3.92 18.39 3.49 19.94 1.94 Z"));
+                c.Add(FillPath("M 14.78 5.68 L 18.32 9.22 L 16.26 11.98 L 12.02 7.74 Z"));
+                c.Add(AccentPath("M 11.53 8.23 L 15.77 12.47 C 14.5 14.88 11.67 16.01 8.35 16.08 C 8.77 13.96 8.84 9.79 11.53 8.23 Z"));
+                c.Add(AccentStrokePath("M 3.5 19.8 C 6 17.6 8.4 17.8 10.6 19.4 C 12.8 21 15.6 21.2 20.5 18.6", 2.0));
                 break;
 
             case "pencil":
@@ -87,20 +90,31 @@ public static class ToolIcons
                 break;
 
             case "gradient":
+                // A swatch fading from accent to clear, with the tool's own on-canvas control laid over it: the drag line
+                // from a solid start handle to a ring end handle (left hollow: the fade is clear there), running the same way as the fade.
                 c.Add(GradientRect(3.5, 3.5, 17, 17, 3.5));
                 c.Add(StrokeRect(3.5, 3.5, 17, 17, 3.5, T));
+                c.Add(StrokePath("M 8.6 15.4 L 14.6 9.4", 1.5));
+                c.Add(FillDot(7.6, 16.4, 2.1));
+                c.Add(StrokeCircle(16.4, 7.6, 2.1, 1.5));
                 break;
 
             case "color-picker":
-                c.Add(StrokePath("M 14.5 4.6 L 16.3 2.8 A 2.3 2.3 0 0 1 19.6 2.8 L 21.2 4.4 A 2.3 2.3 0 0 1 21.2 7.7 L 19.4 9.5 M 12.6 6.6 L 17.4 11.4 M 15.5 8.5 L 6.6 17.4 L 4.2 19.8 M 15.5 8.5 L 8 16", T));
-                c.Add(AccentStrokePath("M 12.1 11.9 L 6.6 17.4", 2.6));
-                c.Add(AccentDot(3.6, 20.4, 1.5));
+                // Eyedropper turned 45°: solid squeeze bulb and collar, an outlined glass tube, accent colour drawn up inside it.
+                c.Add(AccentPath("M 10.3 12 L 12 13.7 L 8.39 17.3 L 6.13 17.87 L 6.7 15.61 Z"));
+                c.Add(StrokePath("M 13.2 7.4 L 5.64 14.97 L 4.65 19.35 L 9.03 18.36 L 16.6 10.8", T));
+                c.Add(FillPath("M 14.12 5.21 L 16.88 2.45 A 3.3 3.3 0 0 1 21.55 7.12 L 18.79 9.88 Z"));
+                c.Add(FillPath("M 12.71 3.8 L 20.2 11.29 A 1.1 1.1 0 0 1 18.65 12.85 L 11.15 5.35 A 1.1 1.1 0 0 1 12.71 3.8 Z"));
                 break;
 
             case "clone-stamp":
-                c.Add(StrokeCircle(12, 5.5, 2.7, T));
-                c.Add(StrokePath("M 10.4 8 L 9.9 12.5 M 13.6 8 L 14.1 12.5 M 5 12.5 H 19 A 1.5 1.5 0 0 1 20.5 14 V 16.5 H 3.5 V 14 A 1.5 1.5 0 0 1 5 12.5 Z", T));
-                c.Add(AccentStrokePath("M 5.5 20 H 18.5", 2.2));
+                // Rubber stamp as one solid silhouette (round grip, flared neck, block) on an accent rubber pad,
+                // with the paper line it prints onto.
+                c.Add(FillDot(12, 5.2, 2.9));
+                c.Add(FillPath("M 10.5 7.2 H 13.5 L 14.8 11.6 H 9.2 Z"));
+                c.Add(FillRect(3.5, 11.2, 17, 4.6, 1.6));
+                c.Add(AccentPath("M 5 16.4 H 19 V 17.4 A 1.2 1.2 0 0 1 17.8 18.6 H 6.2 A 1.2 1.2 0 0 1 5 17.4 Z"));
+                c.Add(StrokePath("M 3.5 21 H 20.5", 1.5));
                 break;
 
             case "recolor":
@@ -452,7 +466,7 @@ public static class ToolIcons
         return e;
     }
 
-    /// <summary>Accent-to-clear diagonal gradient swatch for the Gradient tool.</summary>
+    /// <summary>Accent-to-clear gradient swatch for the Gradient tool, fading from bottom-left to top-right.</summary>
     private static Rectangle GradientRect(double x, double y, double w, double h, double r)
     {
         var rect = new Rectangle
@@ -463,9 +477,9 @@ public static class ToolIcons
             RadiusY = r,
             Fill = new LinearGradientBrush
             {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(Color.Parse("#60A5FA"), 0), new GradientStop(Color.Parse("#0060A5FA"), 0.95) },
+                StartPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#60A5FA"), 0.1), new GradientStop(Color.Parse("#0060A5FA"), 0.9) },
             },
         };
         Canvas.SetLeft(rect, x);
