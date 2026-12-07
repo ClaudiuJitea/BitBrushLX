@@ -527,10 +527,9 @@ public sealed partial class MainWindow
     {
         InspectorGrid.SizeChanged += (_, _) => UpdateInspectorLayout();
         ColorsPanel.SizeChanged += (_, _) => UpdateInspectorLayout();
-        CanvasPanel.SizeChanged += (_, _) => UpdateInspectorLayout();
         InspectorSplitter.DragCompleted += (_, _) =>
         {
-            var height = InspectorGrid.RowDefinitions[6].Height;
+            var height = InspectorGrid.RowDefinitions[4].Height;
             if (height.IsAbsolute) _historyHeight = height;
             UpdateInspectorLayout();
         };
@@ -554,8 +553,7 @@ public sealed partial class MainWindow
         bool historyOpen = HistoryPanel.IsVisible && HistoryList.IsVisible;
         InspectorSplitter.IsVisible = layersOpen && historyOpen;
 
-        double canvasNeed = CanvasPanel.IsVisible ? CanvasPanel.DesiredSize.Height : 0;
-        double fixedSpace = rows[1].Height.Value + rows[3].Height.Value + canvasNeed + (InspectorSplitter.IsVisible ? InspectorSplitter.Height : 0);
+        double fixedSpace = rows[1].Height.Value + (InspectorSplitter.IsVisible ? InspectorSplitter.Height : 0);
         double layersNeed = !LayersPanel.IsVisible ? 0 : layersOpen ? LayersMinHeight : LayersPanel.DesiredSize.Height;
         double historyNeed = !HistoryPanel.IsVisible ? 0 : historyOpen ? HistoryMinHeight : HistoryPanel.DesiredSize.Height;
 
@@ -566,15 +564,15 @@ public sealed partial class MainWindow
             QueueInspectorLayout(); // History's share depends on the Colors height this cap produces.
         }
 
-        rows[4].MinHeight = layersOpen ? LayersMinHeight : 0;
+        rows[2].MinHeight = layersOpen ? LayersMinHeight : 0;
 
-        if (historyOpen && rows[6].Height.IsAbsolute)
+        if (historyOpen && rows[4].Height.IsAbsolute)
         {
             // Desired, not actual, height: the actual one is already squeezed when the cards overflow.
             double colors = ColorsPanel.IsVisible ? Math.Min(colorsCap, ColorsPanel.DesiredSize.Height) : 0;
             double room = available - fixedSpace - colors - layersNeed;
             double height = Math.Max(HistoryMinHeight, Math.Min(_historyHeight.Value, room));
-            if (rows[6].Height.Value != height) rows[6].Height = new GridLength(height);
+            if (rows[4].Height.Value != height) rows[4].Height = new GridLength(height);
         }
     }
 
@@ -633,19 +631,16 @@ public sealed partial class MainWindow
             case "colors":
                 ColorsBody.IsVisible = !collapse;
                 break;
-            case "canvas":
-                CanvasBody.IsVisible = !collapse;
-                break;
             case "layers":
                 LayerList.IsVisible = LayersFooter.IsVisible = !collapse;
-                rows[4].Height = collapse ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+                rows[2].Height = collapse ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
                 // With Layers collapsed, History takes the remaining height instead.
                 if (!HistoryList.IsVisible) break;
-                rows[6].Height = collapse ? new GridLength(1, GridUnitType.Star) : _historyHeight;
+                rows[4].Height = collapse ? new GridLength(1, GridUnitType.Star) : _historyHeight;
                 break;
             case "history":
                 HistoryList.IsVisible = !collapse;
-                rows[6].Height = collapse ? GridLength.Auto : (LayerList.IsVisible ? _historyHeight : new GridLength(1, GridUnitType.Star));
+                rows[4].Height = collapse ? GridLength.Auto : (LayerList.IsVisible ? _historyHeight : new GridLength(1, GridUnitType.Star));
                 break;
         }
         InspectorSplitter.IsVisible = LayerList.IsVisible && HistoryList.IsVisible;
@@ -658,28 +653,21 @@ public sealed partial class MainWindow
     private void ToggleHistoryPanel_Click(object? sender, RoutedEventArgs e)
     {
         HistoryPanel.IsVisible = !HistoryPanel.IsVisible;
-        RightPanel.IsVisible = ColorsPanel.IsVisible || CanvasPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
+        RightPanel.IsVisible = ColorsPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
         QueueInspectorLayout();
     }
 
     private void ToggleLayersPanel_Click(object? sender, RoutedEventArgs e)
     {
         LayersPanel.IsVisible = !LayersPanel.IsVisible;
-        RightPanel.IsVisible = ColorsPanel.IsVisible || CanvasPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
-        QueueInspectorLayout();
-    }
-
-    private void ToggleCanvasPanel_Click(object? sender, RoutedEventArgs e)
-    {
-        CanvasPanel.IsVisible = !CanvasPanel.IsVisible;
-        RightPanel.IsVisible = ColorsPanel.IsVisible || CanvasPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
+        RightPanel.IsVisible = ColorsPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
         QueueInspectorLayout();
     }
 
     private void ToggleColorsPanel_Click(object? sender, RoutedEventArgs e)
     {
         ColorsPanel.IsVisible = !ColorsPanel.IsVisible;
-        RightPanel.IsVisible = ColorsPanel.IsVisible || CanvasPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
+        RightPanel.IsVisible = ColorsPanel.IsVisible || LayersPanel.IsVisible || HistoryPanel.IsVisible;
         QueueInspectorLayout();
     }
 }

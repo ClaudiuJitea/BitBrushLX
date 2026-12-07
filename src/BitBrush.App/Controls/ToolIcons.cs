@@ -311,15 +311,6 @@ public static class ToolIcons
                 c.Add(FillDot(12.2, 7.6, 1.6));
                 c.Add(FillDot(16, 10.2, 1.6));
                 break;
-            case "canvas":
-                // An artboard with a size bracket outside its bottom-right corner.
-                c.Add(StrokeRect(3.5, 3.5, 13, 13, 2, A));
-                c.Add(StrokePath("M 20.5 13.5 V 20.5 H 13.5", A));
-                break;
-            case "link":
-                // Two chain links: width and height tied together.
-                c.Add(StrokePath("M 10.2 13.8 A 3.2 3.2 0 0 0 14.7 13.8 L 18.3 10.2 A 3.2 3.2 0 0 0 13.8 5.7 L 12.4 7.1 M 13.8 10.2 A 3.2 3.2 0 0 0 9.3 10.2 L 5.7 13.8 A 3.2 3.2 0 0 0 10.2 18.3 L 11.6 16.9", A));
-                break;
             case "open":
                 c.Add(StrokePath("M 3.5 18.5 V 6 A 1.5 1.5 0 0 1 5 4.5 H 9.5 L 11.5 7 H 18.5 A 1.5 1.5 0 0 1 20 8.5 V 10 M 3.5 18.5 L 6.3 11.4 A 1.5 1.5 0 0 1 7.7 10.5 H 20.6 A 1 1 0 0 1 21.5 11.9 L 19 18.5 Z", A));
                 break;

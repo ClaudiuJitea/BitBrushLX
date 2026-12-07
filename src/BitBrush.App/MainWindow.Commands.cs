@@ -21,19 +21,21 @@ public sealed partial class MainWindow
     {
         var dialog = new NewImageDialog();
         if (!await dialog.ShowDialog<bool>(this)) return;
-        ColorBgra fill = dialog.BackgroundIndex switch
-        {
-            1 => ColorBgra.Transparent,
-            2 => _primary,
-            3 => _secondary,
-            _ => ColorBgra.White,
-        };
-        var vm = CreateDocument(dialog.ImageWidth, dialog.ImageHeight, fill, dialog.Dpi, dialog.Unit, $"Untitled {++_untitledCounter}");
+        var vm = CreateDocument(dialog.ImageWidth, dialog.ImageHeight, BackgroundFill(dialog.BackgroundIndex), dialog.Dpi, dialog.Unit, $"Untitled {++_untitledCounter}");
         Canvas.ZoomToWindow();
         vm.ViewZoom = Canvas.Zoom;
         vm.ViewOffsetX = Canvas.OffsetX;
         vm.ViewOffsetY = Canvas.OffsetY;
     }
+
+    /// <summary>The colour a new image starts with, by index into <see cref="SettingsMapper.BackgroundLabels"/>.</summary>
+    private ColorBgra BackgroundFill(int index) => index switch
+    {
+        1 => ColorBgra.Transparent,
+        2 => _primary,
+        3 => _secondary,
+        _ => ColorBgra.White,
+    };
 
     private async void Open_Click(object? sender, RoutedEventArgs e)
     {

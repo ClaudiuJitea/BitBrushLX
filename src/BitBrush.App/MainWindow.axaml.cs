@@ -51,14 +51,17 @@ public sealed partial class MainWindow : Window
         WireCanvas();
         InitializePalette();
         InitializeInspectorLayout();
-        InitializeCanvasPanel();
         InitializeOptionsOverflow();
         EnableWheelHorizontalScroll(TabStripContent, TabStripScroller);
         EnableEdgeFade(TabStripScroller);
         LoadPlugins();
         RestoreWindowPlacement();
 
-        CreateDocument(800, 600, ColorBgra.White, 96, SettingsMapper.ParseUnit(App.Settings.Units), "Untitled 1");
+        // The image open at startup follows Settings > New image, like File > New.
+        var defaults = App.Settings;
+        CreateDocument(Math.Clamp(defaults.NewImageWidth, 1, 100000), Math.Clamp(defaults.NewImageHeight, 1, 100000),
+            BackgroundFill(SettingsMapper.BackgroundIndex(defaults.NewImageBackground)), Math.Clamp(defaults.NewImageDpi, 1, 1200),
+            SettingsMapper.ParseUnit(defaults.Units), "Untitled 1");
         ActivateTool("paintbrush");
         UpdateStatus();
         Closing += OnClosing;
@@ -816,7 +819,6 @@ public sealed partial class MainWindow : Window
         TopUndoBtn.IsEnabled = HistoryUndoBtn.IsEnabled = canUndo;
         TopRedoBtn.IsEnabled = HistoryRedoBtn.IsEnabled = _active.History.CanRedo;
         UpdateRulers();
-        SyncCanvasPanel();
     }
 
     private void UpdateZoomUi()
@@ -852,6 +854,18 @@ public sealed partial class MainWindow : Window
 
     private static double ZoomToSlider(double zoom)
         => Math.Clamp((Math.Log10(Math.Clamp(zoom * 100, 1, 3200)) - ZoomMinLog) / (ZoomMaxLog - ZoomMinLog) * 1000, 0, 1000);
+
+    /// <summary>Switch the measurement units used by the rulers and status bar (all open images, and the saved default).</summary>
+    private void SetMeasurementUnit(string label)
+    {
+        var unit = SettingsMapper.ParseUnit(label);
+        App.Settings.Units = SettingsMapper.UnitLabel(unit);
+        App.SettingsService.Save(App.Settings);
+        foreach (var doc in _documents) doc.Document.Unit = unit;
+        UpdateStatus();
+        UpdateRulers();
+        BuildDynamicMenus();
+    }
 
     private void UpdateRulers()
     {
@@ -1020,7 +1034,6 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.F6) { ToggleHistoryPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F7) { ToggleLayersPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F8) { ToggleColorsPanel_Click(sender, e); e.Handled = true; return; }
-        if (e.Key == Key.F9) { ToggleCanvasPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F11) { FullScreen_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F4) { LayerProperties_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.Delete) { EraseSelection_Click(sender, e); e.Handled = true; return; }

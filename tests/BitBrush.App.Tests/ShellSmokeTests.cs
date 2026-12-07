@@ -21,6 +21,17 @@ internal static class Headless
         {
             if (_uiThread is not null) return;
 
+            // Portable mode keeps settings, recovery files and cache next to the test binaries instead of in the
+            // user's real ~/.config/BitBrushLX, which closing a MainWindow would otherwise overwrite. Starting from an
+            // empty config folder also makes every run see the default settings, whatever the developer has chosen.
+            string baseDir = AppContext.BaseDirectory;
+            File.WriteAllText(Path.Combine(baseDir, "BitBrushLX.portable"), string.Empty);
+            foreach (var dir in new[] { "config", "cache" })
+            {
+                string path = Path.Combine(baseDir, dir);
+                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+            }
+
             using var ready = new ManualResetEventSlim(false);
             Exception? failure = null;
             var thread = new Thread(() =>
