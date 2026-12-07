@@ -610,4 +610,152 @@ public sealed class ToolTests
             for (int y = 0; y < 10; y++) Assert.Equal(ColorBgra.White, doc.Layers[0].Surface[x, y]);
         }
     }
+
+    private static LineCurveTool DrawHorizontalLine(ToolContext context)
+    {
+        context.PrimaryColor = ColorBgra.Black;
+        context.Options.PenWidth = 2;
+        var tool = new LineCurveTool();
+        tool.Begin(context, new PointerInput(4, 16, PointerButton.Left));
+        tool.Move(context, new PointerInput(28, 16, PointerButton.Left));
+        tool.End(context, new PointerInput(28, 16, PointerButton.Left));
+        return tool;
+    }
+
+    [Fact]
+    public void LineCurve_RotateHandleTurnsLineAboutItsCentre()
+    {
+        var (doc, context, history) = MakeContext();
+        var tool = DrawHorizontalLine(context);
+        Assert.True(tool.CanRotate);
+        Assert.Equal(0, tool.AngleDegrees, 3);
+
+        // The handle sits above the middle of a left-to-right line, 26 px out at 100 % zoom.
+        Assert.True(tool.IsOverRotateHandle(16, -10, 1.0));
+        Assert.False(tool.IsOverRotateHandle(16, 16, 1.0));
+        int angleEvents = 0;
+        tool.CurveTransformChanged = () => angleEvents++;
+        tool.Begin(context, new PointerInput(16, -10, PointerButton.Left));
+        tool.Move(context, new PointerInput(42, 16, PointerButton.Left));
+        tool.End(context, new PointerInput(42, 16, PointerButton.Left));
+        Assert.Equal(90, tool.AngleDegrees, 2);
+        Assert.True(angleEvents > 0);
+
+        tool.Commit(context);
+        Assert.Single(history.Items);
+        var surface = doc.Layers[0].Surface;
+        Assert.NotEqual(ColorBgra.White, surface[16, 8]);
+        Assert.NotEqual(ColorBgra.White, surface[16, 24]);
+        Assert.Equal(ColorBgra.White, surface[6, 16]);
+        Assert.Equal(ColorBgra.White, surface[26, 16]);
+    }
+
+    [Fact]
+    public void LineCurve_RotateWithShiftSnapsTo15Degrees()
+    {
+        var (_, context, _) = MakeContext();
+        var tool = DrawHorizontalLine(context);
+        tool.Begin(context, new PointerInput(16, -10, PointerButton.Left));
+        // About 47° of turn; Shift snaps the line to 45°.
+        double a = Math.Atan2(-26, 0) + 47 * Math.PI / 180;
+        tool.Move(context, new PointerInput(16 + 26 * Math.Cos(a), 16 + 26 * Math.Sin(a), PointerButton.Left, Shift: true));
+        Assert.Equal(45, tool.AngleDegrees, 2);
+    }
+
+    [Fact]
+    public void LineCurve_SetAngleRotatesLineAboutItsCentre()
+    {
+        var (doc, context, _) = MakeContext();
+        var tool = DrawHorizontalLine(context);
+        tool.SetAngleDegrees(context, 90);
+        Assert.Equal(90, tool.AngleDegrees, 2);
+        tool.SetAngleDegrees(context, 180);
+        Assert.Equal(180, tool.AngleDegrees, 2);
+        tool.Commit(context);
+        // A half turn about the centre lands the line back on the same pixels.
+        Assert.NotEqual(ColorBgra.White, doc.Layers[0].Surface[8, 16]);
+        Assert.Equal(ColorBgra.White, doc.Layers[0].Surface[16, 8]);
+    }
+
+    /// <summary>A text context whose "font" draws every string as a solid 20×4 bar, so tests can find it on the canvas.</summary>
+    private static (Document Document, ToolContext Context, HistoryStack History) MakeTextContext()
+    {
+        var doc = new Document(32, 32);
+        doc.Layers[0].ReplaceSurface(new Surface(32, 32, ColorBgra.White));
+        var history = new HistoryStack(4 * 1024 * 1024);
+        var context = new ToolContext
+        {
+            Document = doc,
+            Options = new ToolOptions { FontSize = 8 },
+            History = history,
+            TextRasterizer = req => new Surface(20, 4, req.Color),
+            TextMeasurer = (_, caret) => new TextMetrics(20, 4, caret, 0, 4),
+        };
+        context.PrimaryColor = ColorBgra.Black;
+        return (doc, context, history);
+    }
+
+    private static TextTool PlaceText(ToolContext context)
+    {
+        var tool = new TextTool();
+        tool.Begin(context, new PointerInput(6, 6, PointerButton.Left));
+        tool.End(context, new PointerInput(6, 6, PointerButton.Left));
+        tool.InsertText(context, "x");
+        return tool;
+    }
+
+    [Fact]
+    public void Text_RotateHandleTurnsTextAboutTheBoxCentre()
+    {
+        var (doc, context, history) = MakeTextContext();
+        var tool = PlaceText(context);
+        Assert.Equal(ColorBgra.Black, doc.Layers[0].Surface[16, 8]);
+
+        // The 20×20 box centres on (16, 16); its handle sits 26 px above the middle of the top edge.
+        Assert.True(tool.IsOverRotateHandle(16, -20, 1.0));
+        int events = 0;
+        tool.TextTransformChanged = () => events++;
+        tool.Begin(context, new PointerInput(16, -20, PointerButton.Left));
+        tool.Move(context, new PointerInput(52, 16, PointerButton.Left));
+        tool.End(context, new PointerInput(52, 16, PointerButton.Left));
+        Assert.Equal(90, tool.AngleDegrees, 2);
+        Assert.True(events > 0);
+
+        tool.Commit(context);
+        Assert.Single(history.Items);
+        var surface = doc.Layers[0].Surface;
+        // A quarter turn clockwise carries the bar from the top of the box to its right side.
+        Assert.Equal(ColorBgra.Black, surface[24, 16]);
+        Assert.Equal(ColorBgra.Black, surface[24, 8]);
+        Assert.Equal(ColorBgra.White, surface[16, 8]);
+        Assert.Equal(ColorBgra.White, surface[12, 8]);
+    }
+
+    [Fact]
+    public void Text_SetAngleRotatesAndKeepsTypingAlongTheTurnedBaseline()
+    {
+        var (doc, context, _) = MakeTextContext();
+        var tool = PlaceText(context);
+        tool.SetAngleDegrees(context, 180);
+        Assert.Equal(180, tool.AngleDegrees, 2);
+        // Typing after a turn must not snap the text back upright.
+        tool.InsertText(context, "y");
+        Assert.Equal(180, tool.AngleDegrees, 2);
+        tool.Commit(context);
+        var surface = doc.Layers[0].Surface;
+        // Upside down about the centre, the bar now runs along the bottom of the box.
+        Assert.Equal(ColorBgra.Black, surface[16, 24]);
+        Assert.Equal(ColorBgra.White, surface[16, 8]);
+    }
+
+    [Fact]
+    public void Text_RotateWithShiftSnapsTo15Degrees()
+    {
+        var (_, context, _) = MakeTextContext();
+        var tool = PlaceText(context);
+        tool.Begin(context, new PointerInput(16, -20, PointerButton.Left));
+        double a = Math.Atan2(-36, 0) + 37 * Math.PI / 180;
+        tool.Move(context, new PointerInput(16 + 36 * Math.Cos(a), 16 + 36 * Math.Sin(a), PointerButton.Left, Shift: true));
+        Assert.Equal(30, tool.AngleDegrees, 2);
+    }
 }

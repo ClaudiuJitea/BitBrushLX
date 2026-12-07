@@ -118,8 +118,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private TextBox? _textOptionBox;
-    private bool _syncingTextOption;
 
     /// <summary>Options lent to the overflow flyout while it is open, in bar order.</summary>
     private readonly List<Control> _overflowLent = new();
@@ -175,7 +173,6 @@ public sealed partial class MainWindow
             if (_overflowOpen) ReturnOverflowOptions();
         }
         OptionsBar.Children.Clear();
-        _textOptionBox = null;
         if (_active?.ActiveTool is not { } tool) return;
         var badge = new Border
         {
@@ -292,9 +289,21 @@ public sealed partial class MainWindow
                 AddComboOption("End cap", caps, Math.Max(0, Array.IndexOf(caps, _options.EndCap)), i => { _options.EndCap = caps[i]; UpdateCurve(); });
                 AddNumberOption("Cap size %", _options.CapSize, 25, 400, v => { _options.CapSize = v; UpdateCurve(); }, 10);
                 AddOptionDivider();
+                double curveDeg = _active?.ActiveTool is LineCurveTool { CanRotate: true } activeCurve ? Math.Round(activeCurve.AngleDegrees) : 0;
+                var curveAngle = new Controls.StudioNumberStepper(curveDeg, -360, 360, 5, "0");
+                curveAngle.ValueChanged += v => { if (_active?.ActiveTool is LineCurveTool lc) lc.SetAngleDegrees(_active.Context, v); };
+                ToolTip.SetTip(curveAngle, "Direction of the line, start to end (drag the round handle to rotate; Shift snaps to 15°)");
+                OptionsBar.Children.Add(OptionGroup(LabelText("Angle"), curveAngle));
+                if (_active?.ActiveTool is LineCurveTool curveTool)
+                {
+                    curveTool.CurveTransformChanged = () => curveAngle.Value = curveTool.CanRotate ? Math.Round(curveTool.AngleDegrees) : 0;
+                }
+                AddOptionDivider();
                 var applyBtn = new Button { Content = "Apply", Classes = { "accent" }, Height = 26, Padding = new Thickness(10, 0), FontSize = 11.5, VerticalContentAlignment = VerticalAlignment.Center };
+                ToolTip.SetTip(applyBtn, "Commit line to layer (Enter)");
                 applyBtn.Click += (_, _) => CommitCurrentTool();
                 var cancelBtn = new Button { Content = "Cancel", Height = 26, Padding = new Thickness(10, 0), FontSize = 11.5, VerticalContentAlignment = VerticalAlignment.Center };
+                ToolTip.SetTip(cancelBtn, "Discard active line (Esc)");
                 cancelBtn.Click += (_, _) => CancelCurrentTool();
                 OptionsBar.Children.Add(OptionGroup(applyBtn, cancelBtn));
                 break;
@@ -373,14 +382,6 @@ public sealed partial class MainWindow
         }
     }
 
-    private void SyncTextOptionBox()
-    {
-        if (_textOptionBox is null) return;
-        _syncingTextOption = true;
-        _textOptionBox.Text = _options.TextContent;
-        _syncingTextOption = false;
-    }
-
     private void AddTextOptions()
     {
         var families = Services.TextRenderer.GetFontFamilies().ToArray();
@@ -417,24 +418,20 @@ public sealed partial class MainWindow
         AddComboOption("Rendering", new[] { "Smooth", "Sharp", "Classic" }, (int)_options.TextRendering, i => { _options.TextRendering = (BitBrush.Core.TextRenderingMode)i; RefreshActiveText(); });
 
         AddOptionDivider();
-        var text = new TextBox
+        double textDeg = _active?.ActiveTool is TextTool { CanRotate: true } activeText ? Math.Round(activeText.AngleDegrees) : 0;
+        var textAngle = new Controls.StudioNumberStepper(textDeg, -360, 360, 5, "0");
+        textAngle.ValueChanged += v =>
         {
-            Text = _options.TextContent,
-            Watermark = "Click canvas & type…",
-            Width = 160,
-            Height = 28,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 11.5,
+            if (_active?.ActiveTool is not TextTool tt) return;
+            tt.SetAngleDegrees(_active.Context, v);
+            RefreshTextOverlay();
         };
-        text.TextChanged += (_, _) =>
+        ToolTip.SetTip(textAngle, "Rotation of the text (drag the round handle above it; Shift snaps to 15°)");
+        OptionsBar.Children.Add(OptionGroup(LabelText("Angle"), textAngle));
+        if (_active?.ActiveTool is TextTool textTool)
         {
-            if (_syncingTextOption) return;
-            _options.TextContent = text.Text ?? string.Empty;
-            RefreshActiveText();
-        };
-        _textOptionBox = text;
-        OptionsBar.Children.Add(OptionGroup(LabelText("Text"), text));
+            textTool.TextTransformChanged = () => textAngle.Value = textTool.CanRotate ? Math.Round(textTool.AngleDegrees) : 0;
+        }
 
         AddOptionDivider();
         var applyBtn = new Button

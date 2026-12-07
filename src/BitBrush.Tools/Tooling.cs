@@ -176,11 +176,13 @@ public sealed class ToolOverlay
     public List<(double Cx, double Cy, double Rx, double Ry)> Ellipses { get; } = new();
     public List<(double X1, double Y1, double X2, double Y2)> Rectangles { get; } = new();
     public List<(double X, double Y)> Points { get; } = new();
+    /// <summary>Outline segments drawn in the box style (dashed for text), which unlike <see cref="Lines"/> never blink with the caret.</summary>
+    public List<(double X1, double Y1, double X2, double Y2)> BoxLines { get; } = new();
     public string? Hint { get; set; }
 
     public void Clear()
     {
-        Lines.Clear(); Circles.Clear(); Ellipses.Clear(); Rectangles.Clear(); Points.Clear(); Hint = null;
+        Lines.Clear(); Circles.Clear(); Ellipses.Clear(); Rectangles.Clear(); Points.Clear(); BoxLines.Clear(); Hint = null;
     }
 }
 

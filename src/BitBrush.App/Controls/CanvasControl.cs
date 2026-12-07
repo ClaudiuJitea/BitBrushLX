@@ -430,7 +430,7 @@ public sealed class CanvasControl : Control
             DrawSelection(context, selection);
         }
 
-        if (Overlay.Lines.Count > 0 || Overlay.Circles.Count > 0 || Overlay.Ellipses.Count > 0 || Overlay.Rectangles.Count > 0 || Overlay.Points.Count > 0)
+        if (Overlay.Lines.Count > 0 || Overlay.Circles.Count > 0 || Overlay.Ellipses.Count > 0 || Overlay.Rectangles.Count > 0 || Overlay.Points.Count > 0 || Overlay.BoxLines.Count > 0)
         {
             bool isText = Tool is TextTool { IsActive: true };
             var pen = new Pen(new SolidColorBrush(Color.FromRgb(96, 165, 250)), isText ? 1.8 : 1.5);
@@ -456,13 +456,19 @@ public sealed class CanvasControl : Control
                 var (sx, sy) = ImageToScreen(cx, cy);
                 context.DrawEllipse(null, boxPen, new Point(sx, sy), rx * Zoom, ry * Zoom);
             }
+            foreach (var (x1, y1, x2, y2) in Overlay.BoxLines)
+            {
+                var (sx1, sy1) = ImageToScreen(x1, y1);
+                var (sx2, sy2) = ImageToScreen(x2, y2);
+                context.DrawLine(boxPen, new Point(sx1, sy1), new Point(sx2, sy2));
+            }
             foreach (var (x1, y1, x2, y2) in Overlay.Rectangles)
             {
                 var (sx1, sy1) = ImageToScreen(x1, y1);
                 var (sx2, sy2) = ImageToScreen(x2, y2);
                 context.DrawRectangle(null, boxPen, new Rect(new Point(Math.Min(sx1, sx2), Math.Min(sy1, sy2)), new Size(Math.Abs(sx2 - sx1), Math.Abs(sy2 - sy1))));
             }
-            bool isCurveNubs = Tool is LineCurveTool { IsActive: true } or ShapesTool { IsActive: true } or MovePixelsTool { IsFloating: true };
+            bool isCurveNubs = Tool is LineCurveTool { IsActive: true } or ShapesTool { IsActive: true } or TextTool { IsActive: true } or MovePixelsTool { IsFloating: true };
             IBrush nubFill = isCurveNubs ? Brushes.White : new SolidColorBrush(Color.FromRgb(96, 165, 250));
             var nubBorder = isCurveNubs ? new Pen(new SolidColorBrush(Color.FromRgb(59, 130, 246)), 1.8) : null;
             double nubRadius = isCurveNubs ? 5.0 : 3.0;
@@ -721,7 +727,17 @@ public sealed class CanvasControl : Control
                 };
             }
         }
-        else if (_moverCursorKind != MoveHandleKind.None && Tool is not MovePixelsTool { IsFloating: true })
+        else if (Tool is LineCurveTool { CanRotate: true } or TextTool { CanRotate: true } && !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed)
+        {
+            bool overHandle = Tool is LineCurveTool curve ? curve.IsOverRotateHandle(ix, iy, Zoom) : ((TextTool)Tool).IsOverRotateHandle(ix, iy, Zoom);
+            var kind = overHandle ? MoveHandleKind.Rotate : MoveHandleKind.None;
+            if (kind != _moverCursorKind)
+            {
+                _moverCursorKind = kind;
+                Cursor = kind == MoveHandleKind.Rotate ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+            }
+        }
+        else if (_moverCursorKind != MoveHandleKind.None && Tool is not MovePixelsTool { IsFloating: true } && Tool is not LineCurveTool { CanRotate: true } && Tool is not TextTool { CanRotate: true })
         {
             _moverCursorKind = MoveHandleKind.None;
             Cursor = Cursor.Default;

@@ -397,26 +397,63 @@ public sealed class LineCurveTool : StrokeToolBase
 {
     public override bool CoalescesMoves => true;
 
+    /// <summary>Drag index meaning "the rotate handle is being dragged" rather than a control nub.</summary>
+    private const int RotateIndex = 4;
+
     private readonly Vector2[] _pts = new Vector2[4];
+    private readonly Vector2[] _rotateStartPts = new Vector2[4];
     private int _dragIndex = -1;
     private bool _hasCurve;
     private bool _editingNubs;
+    private Vector2 _rotatePivot;
+    private double _rotateStartPointerAngle;
+    private double _rotateStartChordAngle;
+    private double _lastZoom = 1.0;
 
     public override string Id => "line-curve";
     public override string Name => "Line / Curve";
     public override string Shortcut => "O";
-    public override string HelpText => "Drag to draw a line, then drag any of the 4 control nubs to bend into a curve. Press Enter to finish.";
+    public override string HelpText => "Drag to draw a line, drag the 4 nubs to bend it, drag the round handle to rotate (Shift snaps to 15°). Enter to finish.";
+
+    /// <summary>Direction of the line from its start to its end, in degrees clockwise from the +X axis (0–360).</summary>
+    public double AngleDegrees
+    {
+        get
+        {
+            var d = _pts[3] - _pts[0];
+            if (d.LengthSquared() < 1e-6f) return 0;
+            double deg = Math.Atan2(d.Y, d.X) * 180.0 / Math.PI;
+            return ((deg % 360) + 360) % 360;
+        }
+    }
+
+    /// <summary>Raised when the line is drawn, rotated, re-aimed by an end nub, committed or cancelled.</summary>
+    public Action? CurveTransformChanged { get; set; }
+
+    /// <summary>True when a line is being edited and can be rotated (its ends are apart).</summary>
+    public bool CanRotate => Active && _hasCurve && Vector2.DistanceSquared(_pts[0], _pts[3]) >= 1f;
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
+        _lastZoom = Math.Max(0.05, context.ViewZoom);
         if (Active && _hasCurve && Before is not null)
         {
-            double hitRadius = Math.Max(8.0, 11.0 / Math.Max(0.05, context.ViewZoom));
+            double hitRadius = Math.Max(8.0, 11.0 / _lastZoom);
             int hit = HitTestNub(pointer.X, pointer.Y, hitRadius);
             if (hit >= 0)
             {
                 _dragIndex = hit;
                 _editingNubs = true;
+                return;
+            }
+            if (HitTestRotateHandle(pointer.X, pointer.Y, hitRadius))
+            {
+                _dragIndex = RotateIndex;
+                _editingNubs = true;
+                _rotatePivot = GetPivot();
+                Array.Copy(_pts, _rotateStartPts, 4);
+                _rotateStartPointerAngle = Math.Atan2(pointer.Y - _rotatePivot.Y, pointer.X - _rotatePivot.X);
+                _rotateStartChordAngle = AngleDegrees * Math.PI / 180.0;
                 return;
             }
             Commit(context);
@@ -434,13 +471,31 @@ public sealed class LineCurveTool : StrokeToolBase
         _hasCurve = true;
         _editingNubs = false;
         RedrawCurve(context);
+        CurveTransformChanged?.Invoke();
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
         if (!Active || Before is null || _dragIndex < 0) return;
 
+        _lastZoom = Math.Max(0.05, context.ViewZoom);
         var target = new Vector2((float)pointer.X, (float)pointer.Y);
+        if (_dragIndex == RotateIndex)
+        {
+            double delta = Math.Atan2(pointer.Y - _rotatePivot.Y, pointer.X - _rotatePivot.X) - _rotateStartPointerAngle;
+            if (pointer.Shift)
+            {
+                // Snap the line's own direction, not the drag delta, so Shift lands on 0°, 15°, 30°…
+                const double step = Math.PI / 12;
+                double snapped = Math.Round((_rotateStartChordAngle + delta) / step) * step;
+                delta = snapped - _rotateStartChordAngle;
+            }
+            RotatePoints(_rotateStartPts, _pts, _rotatePivot, delta);
+            RedrawCurve(context);
+            CurveTransformChanged?.Invoke();
+            Last = pointer;
+            return;
+        }
         if (!_editingNubs && _dragIndex == 3)
         {
             if (pointer.Shift) target = SnapAngle(_pts[0], target);
@@ -459,6 +514,7 @@ public sealed class LineCurveTool : StrokeToolBase
         }
 
         RedrawCurve(context);
+        if (_dragIndex is 0 or 3) CurveTransformChanged?.Invoke();
         Last = pointer;
     }
 
@@ -473,6 +529,18 @@ public sealed class LineCurveTool : StrokeToolBase
     public void UpdateOptions(ToolContext context)
     {
         if (!Active || Before is null || !_hasCurve) return;
+        RedrawCurve(context);
+    }
+
+    /// <summary>Turns the line about the middle of its two ends so that it points at <paramref name="degrees"/>.</summary>
+    public void SetAngleDegrees(ToolContext context, double degrees)
+    {
+        if (!CanRotate || Before is null) return;
+        double delta = (degrees - AngleDegrees) * Math.PI / 180.0;
+        if (Math.Abs(delta) < 1e-9) return;
+        Span<Vector2> start = stackalloc Vector2[4];
+        _pts.AsSpan().CopyTo(start);
+        RotatePoints(start, _pts, GetPivot(), delta);
         RedrawCurve(context);
     }
 
@@ -493,6 +561,7 @@ public sealed class LineCurveTool : StrokeToolBase
         _hasCurve = false;
         _editingNubs = false;
         _dragIndex = -1;
+        CurveTransformChanged?.Invoke();
         context.InvalidateAll();
     }
 
@@ -508,6 +577,7 @@ public sealed class LineCurveTool : StrokeToolBase
         _hasCurve = false;
         _editingNubs = false;
         _dragIndex = -1;
+        CurveTransformChanged?.Invoke();
         context.InvalidateAll();
     }
 
@@ -517,6 +587,54 @@ public sealed class LineCurveTool : StrokeToolBase
         foreach (var p in _pts)
         {
             overlay.Points.Add((p.X, p.Y));
+        }
+        if (CanRotate)
+        {
+            var pivot = GetPivot();
+            var handle = GetRotateHandle();
+            overlay.Lines.Add((pivot.X, pivot.Y, handle.X, handle.Y));
+            overlay.Points.Add((handle.X, handle.Y));
+        }
+    }
+
+    /// <summary>Whether a point lies on the rotate handle, for the canvas to pick a cursor.</summary>
+    public bool IsOverRotateHandle(double x, double y, double zoom)
+        => HitTestRotateHandle(x, y, Math.Max(8.0, 11.0 / Math.Max(0.05, zoom)));
+
+    private bool HitTestRotateHandle(double x, double y, double radius)
+    {
+        if (!CanRotate) return false;
+        var h = GetRotateHandle();
+        double dx = x - h.X, dy = y - h.Y;
+        return dx * dx + dy * dy <= radius * radius;
+    }
+
+    /// <summary>Rotation centre: the middle of the line's two ends, so a straight line turns about its centre.</summary>
+    private Vector2 GetPivot() => (_pts[0] + _pts[3]) * 0.5f;
+
+    /// <summary>
+    /// The rotate handle sits on the line's left-hand normal (above a left-to-right line), a fixed screen distance
+    /// beyond whichever control point reaches furthest that way, so it never lands on the curve or a nub.
+    /// </summary>
+    private Vector2 GetRotateHandle()
+    {
+        var pivot = GetPivot();
+        var dir = _pts[3] - _pts[0];
+        float len = dir.Length();
+        var normal = len < 1e-3f ? new Vector2(0, -1) : new Vector2(dir.Y, -dir.X) / len;
+        float reach = 0;
+        foreach (var p in _pts) reach = Math.Max(reach, Vector2.Dot(p - pivot, normal));
+        float stem = (float)Math.Max(18.0, 26.0 / Math.Max(0.1, _lastZoom));
+        return pivot + normal * (reach + stem);
+    }
+
+    private static void RotatePoints(ReadOnlySpan<Vector2> source, Span<Vector2> destination, Vector2 pivot, double radians)
+    {
+        float cos = (float)Math.Cos(radians), sin = (float)Math.Sin(radians);
+        for (int i = 0; i < source.Length; i++)
+        {
+            var d = source[i] - pivot;
+            destination[i] = new Vector2(pivot.X + d.X * cos - d.Y * sin, pivot.Y + d.X * sin + d.Y * cos);
         }
     }
 
@@ -605,18 +723,43 @@ public sealed class TextTool : StrokeToolBase
     private bool _dragging;
     private double _dragOffsetX;
     private double _dragOffsetY;
+    /// <summary>Rotation of the text block about its top-left anchor, in radians clockwise.</summary>
+    private double _angle;
+    private bool _rotating;
+    private double _rotateStartPointerAngle;
+    private double _rotateStartAngle;
+    private double _rotatePivotX;
+    private double _rotatePivotY;
+    private double _lastZoom = 1.0;
 
     public override string Id => "text";
     public override string Name => "Text";
     public override string Shortcut => "T";
-    public override string HelpText => "Click the canvas and type. Drag text to move, Ctrl+Enter to apply, Esc to cancel.";
+    public override string HelpText => "Click the canvas and type. Drag text to move, the round handle to rotate (Shift snaps to 15°), Ctrl+Enter to apply, Esc to cancel.";
+
+    /// <summary>Rotation of the text in degrees clockwise (0–360).</summary>
+    public double AngleDegrees => ((_angle * 180.0 / Math.PI % 360) + 360) % 360;
+
+    /// <summary>Raised when the text is rotated, placed, committed or cancelled.</summary>
+    public Action? TextTransformChanged { get; set; }
+
+    public bool CanRotate => Active && Before is not null;
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
+        _lastZoom = Math.Max(0.05, context.ViewZoom);
         if (Active && Before is not null)
         {
-            bool insideBox = pointer.X >= _anchorX - 10 && pointer.X <= _anchorX + _boxWidth + 10
-                          && pointer.Y >= _anchorY - 10 && pointer.Y <= _anchorY + _boxHeight + 10;
+            if (IsOverRotateHandle(pointer.X, pointer.Y, context.ViewZoom))
+            {
+                _rotating = true;
+                (_rotatePivotX, _rotatePivotY) = LocalToWorld(BoxWidth * 0.5, BoxHeight * 0.5);
+                _rotateStartPointerAngle = Math.Atan2(pointer.Y - _rotatePivotY, pointer.X - _rotatePivotX);
+                _rotateStartAngle = _angle;
+                return;
+            }
+            var (lx, ly) = WorldToLocal(pointer.X, pointer.Y);
+            bool insideBox = lx >= -10 && lx <= _boxWidth + 10 && ly >= -10 && ly <= _boxHeight + 10;
             if (insideBox)
             {
                 _dragging = true;
@@ -645,6 +788,7 @@ public sealed class TextTool : StrokeToolBase
         PreviewDamage = RectI.Empty;
         _anchorX = pointer.X;
         _anchorY = pointer.Y;
+        _angle = 0;
         _caretIndex = context.Options.TextContent.Length;
         _dragging = true;
         _dragOffsetX = 0;
@@ -652,6 +796,7 @@ public sealed class TextTool : StrokeToolBase
         PaintColor = pointer.Button == PointerButton.Right ? context.SecondaryColor : context.PrimaryColor;
         UpdateMetrics(context);
         RedrawText(context);
+        TextTransformChanged?.Invoke();
     }
 
     private void RedrawText(ToolContext context)
@@ -663,7 +808,23 @@ public sealed class TextTool : StrokeToolBase
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
-        if (!Active || Before is null || !_dragging) return;
+        if (!Active || Before is null) return;
+        _lastZoom = Math.Max(0.05, context.ViewZoom);
+        if (_rotating)
+        {
+            double target = _rotateStartAngle + Math.Atan2(pointer.Y - _rotatePivotY, pointer.X - _rotatePivotX) - _rotateStartPointerAngle;
+            if (pointer.Shift)
+            {
+                const double step = Math.PI / 12;
+                target = Math.Round(target / step) * step;
+            }
+            RotateAboutCentre(target);
+            RedrawText(context);
+            TextTransformChanged?.Invoke();
+            Last = pointer;
+            return;
+        }
+        if (!_dragging) return;
         _anchorX = pointer.X - _dragOffsetX;
         _anchorY = pointer.Y - _dragOffsetY;
         RedrawText(context);
@@ -673,6 +834,7 @@ public sealed class TextTool : StrokeToolBase
     public override void End(ToolContext context, PointerInput pointer)
     {
         _dragging = false;
+        _rotating = false;
         // Text stays editable on-canvas until Ctrl+Enter, clicking outside, or switching tools.
     }
 
@@ -772,6 +934,61 @@ public sealed class TextTool : StrokeToolBase
         if (Active) UpdateText(context);
     }
 
+    /// <summary>Turns the text about the centre of its box to <paramref name="degrees"/> clockwise.</summary>
+    public void SetAngleDegrees(ToolContext context, double degrees)
+    {
+        if (!CanRotate) return;
+        double target = degrees * Math.PI / 180.0;
+        if (Math.Abs(target - _angle) < 1e-9) return;
+        RotateAboutCentre(target);
+        RedrawText(context);
+    }
+
+    /// <summary>Whether a point lies on the rotate handle, for the canvas to pick a cursor.</summary>
+    public bool IsOverRotateHandle(double x, double y, double zoom)
+    {
+        if (!CanRotate) return false;
+        double r = Math.Max(8.0, 11.0 / Math.Max(0.05, zoom));
+        var (hx, hy) = GetRotateHandleWorld();
+        return (x - hx) * (x - hx) + (y - hy) * (y - hy) <= r * r;
+    }
+
+    private double BoxWidth => Math.Max(20, _boxWidth);
+    private double BoxHeight => Math.Max(20, _boxHeight);
+
+    /// <summary>
+    /// The text is stored as a top-left anchor plus an angle, so typing grows it along its own baseline. Turning it
+    /// keeps the box centre still: the anchor moves to where the rotated top-left corner lands.
+    /// </summary>
+    private void RotateAboutCentre(double newAngle)
+    {
+        var (cx, cy) = LocalToWorld(BoxWidth * 0.5, BoxHeight * 0.5);
+        _angle = newAngle;
+        double cos = Math.Cos(_angle), sin = Math.Sin(_angle);
+        double hx = BoxWidth * 0.5, hy = BoxHeight * 0.5;
+        _anchorX = cx - (hx * cos - hy * sin);
+        _anchorY = cy - (hx * sin + hy * cos);
+    }
+
+    private (double X, double Y) GetRotateHandleWorld()
+    {
+        double stem = Math.Max(18.0, 26.0 / Math.Max(0.1, _lastZoom));
+        return LocalToWorld(BoxWidth * 0.5, -stem);
+    }
+
+    private (double X, double Y) LocalToWorld(double lx, double ly)
+    {
+        double cos = Math.Cos(_angle), sin = Math.Sin(_angle);
+        return (_anchorX + lx * cos - ly * sin, _anchorY + lx * sin + ly * cos);
+    }
+
+    private (double X, double Y) WorldToLocal(double wx, double wy)
+    {
+        double cos = Math.Cos(_angle), sin = Math.Sin(_angle);
+        double dx = wx - _anchorX, dy = wy - _anchorY;
+        return (dx * cos + dy * sin, -dx * sin + dy * cos);
+    }
+
     /// <summary>Commit the current text block as one history step.</summary>
     public void Commit(ToolContext context)
     {
@@ -788,6 +1005,9 @@ public sealed class TextTool : StrokeToolBase
         Before = null;
         AnyChange = false;
         _dragging = false;
+        _rotating = false;
+        _angle = 0;
+        TextTransformChanged?.Invoke();
         context.InvalidateAll();
     }
 
@@ -803,6 +1023,9 @@ public sealed class TextTool : StrokeToolBase
         context.Options.TextContent = string.Empty;
         _caretIndex = 0;
         _dragging = false;
+        _rotating = false;
+        _angle = 0;
+        TextTransformChanged?.Invoke();
         context.InvalidateAll();
     }
 
@@ -818,11 +1041,23 @@ public sealed class TextTool : StrokeToolBase
     public override void DrawOverlay(ToolOverlay overlay)
     {
         if (!Active) return;
-        double w = Math.Max(20, _boxWidth);
-        double h = Math.Max(20, _boxHeight);
-        overlay.Rectangles.Add((_anchorX, _anchorY, _anchorX + w, _anchorY + h));
-        overlay.Points.Add((_anchorX, _anchorY));
-        overlay.Lines.Add((_anchorX + _caretX, _anchorY + _caretTop, _anchorX + _caretX, _anchorY + _caretBottom));
+        double w = BoxWidth, h = BoxHeight;
+        var tl = LocalToWorld(0, 0);
+        var tr = LocalToWorld(w, 0);
+        var br = LocalToWorld(w, h);
+        var bl = LocalToWorld(0, h);
+        overlay.BoxLines.Add((tl.X, tl.Y, tr.X, tr.Y));
+        overlay.BoxLines.Add((tr.X, tr.Y, br.X, br.Y));
+        overlay.BoxLines.Add((br.X, br.Y, bl.X, bl.Y));
+        overlay.BoxLines.Add((bl.X, bl.Y, tl.X, tl.Y));
+        overlay.Points.Add((tl.X, tl.Y));
+        var topMid = LocalToWorld(w * 0.5, 0);
+        var handle = GetRotateHandleWorld();
+        overlay.BoxLines.Add((topMid.X, topMid.Y, handle.X, handle.Y));
+        overlay.Points.Add((handle.X, handle.Y));
+        var c0 = LocalToWorld(_caretX, _caretTop);
+        var c1 = LocalToWorld(_caretX, _caretBottom);
+        overlay.Lines.Add((c0.X, c0.Y, c1.X, c1.Y));
     }
 
     private TextRenderRequest MakeRequest(ToolContext context) => new(
@@ -864,8 +1099,13 @@ public sealed class TextTool : StrokeToolBase
         var req = MakeRequest(context);
         using var text = context.TextRasterizer(req);
         if (text.Width <= 0 || text.Height <= 0) return;
-        int ox = (int)Math.Round(_anchorX), oy = (int)Math.Round(_anchorY);
         var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
+        if (Math.Abs(Math.Sin(_angle)) > 1e-6 || Math.Cos(_angle) < 0)
+        {
+            RenderRotated(context, text, clip);
+            return;
+        }
+        int ox = (int)Math.Round(_anchorX), oy = (int)Math.Round(_anchorY);
         for (int y = 0; y < text.Height; y++)
         {
             int ty = oy + y;
@@ -883,6 +1123,65 @@ public sealed class TextTool : StrokeToolBase
         }
         Dirty = Dirty.Union(new RectI(ox, oy, text.Width, text.Height));
         AnyChange = true;
+    }
+
+    /// <summary>
+    /// Draws the rasterised text turned by <see cref="_angle"/> about the anchor: every destination pixel inside the
+    /// turned rectangle samples the text bilinearly, weighting colour by alpha so edges stay clean.
+    /// </summary>
+    private void RenderRotated(ToolContext context, Surface text, SelectionMask? clip)
+    {
+        double cos = Math.Cos(_angle), sin = Math.Sin(_angle);
+        int tw = text.Width, th = text.Height;
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        foreach (var (lx, ly) in new[] { (0.0, 0.0), (tw, 0.0), (tw, th), (0.0, (double)th) })
+        {
+            var (wx, wy) = LocalToWorld(lx, ly);
+            minX = Math.Min(minX, wx); maxX = Math.Max(maxX, wx);
+            minY = Math.Min(minY, wy); maxY = Math.Max(maxY, wy);
+        }
+        var area = RectI.FromLtrb((int)Math.Floor(minX) - 1, (int)Math.Floor(minY) - 1, (int)Math.Ceiling(maxX) + 1, (int)Math.Ceiling(maxY) + 1)
+            .Intersect(context.ActiveLayer.Surface.Bounds);
+        if (area.IsEmpty) return;
+        var surface = context.ActiveLayer.Surface;
+        for (int y = area.Y; y < area.Bottom; y++)
+        {
+            for (int x = area.X; x < area.Right; x++)
+            {
+                // Pixel centre into text space, then to the grid of text pixel centres.
+                double dx = x + 0.5 - _anchorX, dy = y + 0.5 - _anchorY;
+                double u = dx * cos + dy * sin - 0.5;
+                double v = -dx * sin + dy * cos - 0.5;
+                if (u <= -1 || v <= -1 || u >= tw || v >= th) continue;
+                int x0 = (int)Math.Floor(u), y0 = (int)Math.Floor(v);
+                double fx = u - x0, fy = v - y0;
+                double a = 0, b = 0, g = 0, r = 0;
+                Accumulate(text, x0, y0, (1 - fx) * (1 - fy), ref a, ref b, ref g, ref r);
+                Accumulate(text, x0 + 1, y0, fx * (1 - fy), ref a, ref b, ref g, ref r);
+                Accumulate(text, x0, y0 + 1, (1 - fx) * fy, ref a, ref b, ref g, ref r);
+                Accumulate(text, x0 + 1, y0 + 1, fx * fy, ref a, ref b, ref g, ref r);
+                if (a < 0.5) continue;
+                var c = new ColorBgra((byte)Math.Round(b / a), (byte)Math.Round(g / a), (byte)Math.Round(r / a), (byte)Math.Clamp(Math.Round(a), 0, 255));
+                byte cov = c.A;
+                if (clip is not null) cov = (byte)(cov * clip[x, y] / 255);
+                if (cov == 0) continue;
+                surface[x, y] = BlendOps.BlendWithCoverage(surface[x, y], c, LayerBlendMode.Normal, 255, cov);
+            }
+        }
+        Dirty = Dirty.Union(area);
+        AnyChange = true;
+    }
+
+    private static void Accumulate(Surface s, int x, int y, double w, ref double a, ref double b, ref double g, ref double r)
+    {
+        if (w <= 0 || (uint)x >= (uint)s.Width || (uint)y >= (uint)s.Height) return;
+        var c = s[x, y];
+        if (c.A == 0) return;
+        double wa = w * c.A;
+        a += wa;
+        b += wa * c.B;
+        g += wa * c.G;
+        r += wa * c.R;
     }
 }
 

@@ -196,11 +196,7 @@ public sealed partial class MainWindow : Window
             if (_active?.ActiveTool is not { } tool) return;
             Canvas.Overlay.Clear();
             tool.Begin(_active.Context, input);
-            if (tool is TextTool)
-            {
-                SyncTextOptionBox();
-                Canvas.ResetCaretBlink();
-            }
+            if (tool is TextTool) Canvas.ResetCaretBlink();
             tool.DrawOverlay(Canvas.Overlay);
             Canvas.InvalidateVisual();
         };
@@ -952,7 +948,6 @@ public sealed partial class MainWindow : Window
         if (_active?.ActiveTool is not TextTool { IsActive: true } tt || IsTextInputFocused()) return;
         if (string.IsNullOrEmpty(e.Text)) return;
         tt.InsertText(_active.Context, e.Text);
-        SyncTextOptionBox();
         RefreshTextOverlay();
         e.Handled = true;
     }
@@ -976,9 +971,9 @@ public sealed partial class MainWindow : Window
             {
                 switch (e.Key)
                 {
-                    case Key.Enter: activeText.HandleKey(_active.Context, TextKeyAction.NewLine); SyncTextOptionBox(); RefreshTextOverlay(); e.Handled = true; return;
-                    case Key.Back: activeText.HandleKey(_active.Context, TextKeyAction.Backspace); SyncTextOptionBox(); RefreshTextOverlay(); e.Handled = true; return;
-                    case Key.Delete: activeText.HandleKey(_active.Context, TextKeyAction.Delete); SyncTextOptionBox(); RefreshTextOverlay(); e.Handled = true; return;
+                    case Key.Enter: activeText.HandleKey(_active.Context, TextKeyAction.NewLine); RefreshTextOverlay(); e.Handled = true; return;
+                    case Key.Back: activeText.HandleKey(_active.Context, TextKeyAction.Backspace); RefreshTextOverlay(); e.Handled = true; return;
+                    case Key.Delete: activeText.HandleKey(_active.Context, TextKeyAction.Delete); RefreshTextOverlay(); e.Handled = true; return;
                     case Key.Left: activeText.HandleKey(_active.Context, TextKeyAction.Left); RefreshTextOverlay(); e.Handled = true; return;
                     case Key.Right: activeText.HandleKey(_active.Context, TextKeyAction.Right); RefreshTextOverlay(); e.Handled = true; return;
                     case Key.Up: activeText.HandleKey(_active.Context, TextKeyAction.Up); RefreshTextOverlay(); e.Handled = true; return;
@@ -1087,7 +1082,6 @@ public sealed partial class MainWindow : Window
         if (tool is TextTool textTool)
         {
             textTool.Commit(_active.Context);
-            SyncTextOptionBox();
             Canvas.Overlay.Clear();
             Canvas.InvalidateVisual();
             OnDocumentEdited(_active);
@@ -1144,7 +1138,6 @@ public sealed partial class MainWindow : Window
     private void CancelCurrentTool()
     {
         if (_active?.ActiveTool is { IsActive: true } tool) tool.Cancel(_active.Context);
-        SyncTextOptionBox();
         Canvas.Overlay.Clear();
         Canvas.RecomposeAll();
         Canvas.Focus();
