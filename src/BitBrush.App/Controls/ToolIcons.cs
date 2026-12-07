@@ -39,10 +39,12 @@ public static class ToolIcons
                 break;
 
             case "lasso-select":
-                c.Add(SoftPath("M 12 4 C 17.2 4 20.5 6.6 20.5 9.8 C 20.5 13 16.8 15.4 12 15.4 C 7.2 15.4 3.5 13 3.5 9.8 C 3.5 6.6 6.8 4 12 4 Z"));
-                c.Add(DashedPath("M 12 4 C 17.2 4 20.5 6.6 20.5 9.8 C 20.5 13 16.8 15.4 12 15.4 C 7.2 15.4 3.5 13 3.5 9.8 C 3.5 6.6 6.8 4 12 4 Z", T));
-                c.Add(AccentStrokePath("M 8.4 14.8 C 7.4 16.8 8 18.8 10 19.5 C 11.4 20 12.2 20.8 12 21.8", T));
-                c.Add(AccentDot(8.5, 14.8, 1.7));
+                // A freehand loop with a dent along the top, deliberately lopsided so it can't be mistaken for Ellipse
+                // Select, tied off in an accent knot with the rope's tail curling away below.
+                c.Add(SoftPath("M 4.6 9.4 C 4.6 5.6 8.8 3.6 12.6 4.6 C 14.6 5.1 15.8 3.6 18.4 4.5 C 21.3 5.5 21.3 9.6 18.6 11.6 C 16.4 13.3 13 12.8 10.8 13.8 C 9.4 14.4 8.6 15.2 7.6 15.1 C 5.4 14.8 4.6 12 4.6 9.4 Z"));
+                c.Add(DashedPath("M 4.6 9.4 C 4.6 5.6 8.8 3.6 12.6 4.6 C 14.6 5.1 15.8 3.6 18.4 4.5 C 21.3 5.5 21.3 9.6 18.6 11.6 C 16.4 13.3 13 12.8 10.8 13.8 C 9.4 14.4 8.6 15.2 7.6 15.1 C 5.4 14.8 4.6 12 4.6 9.4 Z", T));
+                c.Add(AccentStrokePath("M 7.5 15.5 C 5.6 16.6 4.2 18.2 5 19.7 C 5.8 21.1 8.2 20.4 9.8 21.3", 2.0));
+                c.Add(AccentDot(7.7, 15.2, 1.8));
                 break;
 
             case "magic-wand":
@@ -147,7 +149,14 @@ public static class ToolIcons
                 break;
 
             case "pan":
-                c.Add(StrokePath("M 8 12 V 5.6 A 1.5 1.5 0 0 1 11 5.6 V 11 M 11 10.4 V 4 A 1.5 1.5 0 0 1 14 4 V 10.4 M 14 10.4 V 5.6 A 1.5 1.5 0 0 1 17 5.6 V 12 M 17 9.2 A 1.5 1.5 0 0 1 20 9.2 V 14 C 20 18.4 17 21 13 21 C 10.5 21 9 20.2 7.5 18.6 L 4.3 15.2 A 1.6 1.6 0 0 1 6.6 13 L 8 14.4 V 12", T));
+                // A solid open hand: four separate rounded fingers with real gaps (outlined fingers that share
+                // walls blur into one lump at toolbar size), a palm, and a thumb angled out to the left.
+                c.Add(FillRect(6.2, 6.4, 2.9, 8, 1.45));
+                c.Add(FillRect(9.9, 3.6, 2.9, 10.8, 1.45));
+                c.Add(FillRect(13.6, 4.6, 2.9, 9.8, 1.45));
+                c.Add(FillRect(17.3, 7.4, 2.9, 7, 1.45));
+                c.Add(FillPath("M 6.2 12 H 20.2 V 15 C 20.2 18.9 17.4 21.4 13.6 21.4 H 12.8 C 10.4 21.4 8.8 20.5 7.4 18.9 L 6.2 17.4 Z"));
+                c.Add(StrokePath("M 8.2 17.4 L 4.3 13.2", 2.9));
                 break;
 
             // Canvas-tool effects (Liquify, Twist, Smudge, Splatter, Grid Warp). Same grid and weights as the tools.
