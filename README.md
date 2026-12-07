@@ -21,7 +21,7 @@ Layers, selections, painting tools and 60+ effects with live preview, in a clean
 
 **Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin and other Debian-based systems**
 
-1. Download `bitbrushlx_0.2.10_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
+1. Download `bitbrushlx_0.2.11_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
 2. Double-click the file and choose **Install**.
 3. Open **BitBrushLX** from your applications menu.
 
@@ -29,7 +29,7 @@ Nothing else is needed: the package bundles its own .NET runtime, and any missin
 installed automatically. Prefer the terminal?
 
 ```bash
-sudo apt install ./bitbrushlx_0.2.10_amd64.deb
+sudo apt install ./bitbrushlx_0.2.11_amd64.deb
 ```
 
 To uninstall, remove it from App Center or run `sudo apt remove bitbrushlx`.
