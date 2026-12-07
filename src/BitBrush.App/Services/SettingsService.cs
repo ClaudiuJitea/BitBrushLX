@@ -39,6 +39,15 @@ public sealed class AppSettings
     public DateTime? LastUpdateCheckUtc { get; set; }
     /// <summary>A release the user chose to skip; the startup check stays quiet about it (a manual check does not).</summary>
     public string? SkippedUpdateVersion { get; set; }
+
+    /// <summary>Where a document that fits in the window rests: "TopLeft" (pinned to the corner) or "Centered".</summary>
+    public string CanvasPosition { get; set; } = "TopLeft";
+    // Starting values for File > New.
+    public int NewImageWidth { get; set; } = 800;
+    public int NewImageHeight { get; set; } = 600;
+    public double NewImageDpi { get; set; } = 96;
+    /// <summary>"White", "Transparent", "Primary color" or "Secondary color".</summary>
+    public string NewImageBackground { get; set; } = "White";
 }
 
 public sealed class SettingsService
@@ -107,6 +116,12 @@ public sealed class SettingsService
 
 public static class SettingsMapper
 {
+    public static readonly string[] BackgroundLabels = { "White", "Transparent", "Primary color", "Secondary color" };
+
+    public static int BackgroundIndex(string? value) => Math.Max(0, Array.FindIndex(BackgroundLabels, l => string.Equals(l, value?.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    public static bool IsTopLeft(string? canvasPosition) => !string.Equals(canvasPosition?.Trim(), "Centered", StringComparison.OrdinalIgnoreCase);
+
     public static MeasurementUnit ParseUnit(string? value) => value?.Trim().ToLowerInvariant() switch
     {
         "inch" or "inches" => MeasurementUnit.Inch,

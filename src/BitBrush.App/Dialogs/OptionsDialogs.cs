@@ -180,11 +180,16 @@ public sealed class SettingsDialog : Window
     private readonly ComboBox _resampling;
     private readonly StudioNumberStepper _autosaveSeconds;
     private readonly CheckBox _updates;
+    private readonly ComboBox _canvasPosition;
+    private readonly StudioNumberStepper _newWidth;
+    private readonly StudioNumberStepper _newHeight;
+    private readonly StudioNumberStepper _newDpi;
+    private readonly ComboBox _newBackground;
 
     public SettingsDialog()
     {
         Title = "Settings";
-        Dlg.InitModal(this, 490);
+        Dlg.InitModal(this, 900);
         var settings = App.Settings;
 
         _theme = new ComboBox { ItemsSource = new[] { "Dark", "Light", "Default" }, SelectedItem = settings.Theme, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -207,7 +212,25 @@ public sealed class SettingsDialog : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
 
-        var body = new StackPanel
+        _canvasPosition = new ComboBox
+        {
+            ItemsSource = new[] { "Top-left corner", "Centered" },
+            SelectedIndex = SettingsMapper.IsTopLeft(settings.CanvasPosition) ? 0 : 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _newWidth = Dlg.Stepper(Math.Clamp(settings.NewImageWidth, 1, 100000), 1, 100000, 1, 128);
+        _newHeight = Dlg.Stepper(Math.Clamp(settings.NewImageHeight, 1, 100000), 1, 100000, 1, 128);
+        _newDpi = Dlg.Stepper(Math.Clamp(settings.NewImageDpi, 1, 1200), 1, 1200, 1, 128);
+        _newBackground = new ComboBox
+        {
+            ItemsSource = SettingsMapper.BackgroundLabels,
+            SelectedIndex = SettingsMapper.BackgroundIndex(settings.NewImageBackground),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+
+        // Two columns keep the dialog short enough for small screens: app behaviour on the left,
+        // canvas and new-image settings on the right.
+        var left = new StackPanel
         {
             Spacing = 12,
             Children =
@@ -220,12 +243,32 @@ public sealed class SettingsDialog : Window
                 Dlg.Section("Recovery",
                     _autosave,
                     Dlg.FormRow("Autosave interval (s)", _autosaveSeconds, 145)),
-                Dlg.Section("Defaults",
-                    Dlg.FormRow("Measurement units", _units, 145),
-                    Dlg.FormRow("Resampling filter", _resampling, 145)),
                 Dlg.Section("Updates",
                     _updates),
             },
+        };
+        var right = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                Dlg.Section("Canvas",
+                    Dlg.FormRow("Canvas position", _canvasPosition, 145)),
+                Dlg.Section("New image",
+                    Dlg.FormRow("Width (px)", _newWidth, 145),
+                    Dlg.FormRow("Height (px)", _newHeight, 145),
+                    Dlg.FormRow("Resolution (DPI)", _newDpi, 145),
+                    Dlg.FormRow("Background", _newBackground, 145)),
+                Dlg.Section("Defaults",
+                    Dlg.FormRow("Measurement units", _units, 145),
+                    Dlg.FormRow("Resampling filter", _resampling, 145)),
+            },
+        };
+        Grid.SetColumn(right, 2);
+        var body = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,16,*"),
+            Children = { left, right },
         };
         Content = Dlg.Shell(body,
             Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
@@ -244,6 +287,11 @@ public sealed class SettingsDialog : Window
         s.CheckForUpdates = _updates.IsChecked == true;
         s.Units = _units.SelectedItem as string ?? "Pixels";
         s.DefaultResampling = _resampling.SelectedItem as string ?? "Adaptive (High Quality)";
+        s.CanvasPosition = _canvasPosition.SelectedIndex == 1 ? "Centered" : "TopLeft";
+        s.NewImageWidth = (int)Math.Round(_newWidth.Value);
+        s.NewImageHeight = (int)Math.Round(_newHeight.Value);
+        s.NewImageDpi = Math.Round(_newDpi.Value);
+        s.NewImageBackground = _newBackground.SelectedItem as string ?? "White";
         App.SettingsService.Save(s);
         App.ApplyTheme(s.Theme);
     }

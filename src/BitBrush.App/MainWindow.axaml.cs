@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
         WireCanvas();
         InitializePalette();
         InitializeInspectorLayout();
+        InitializeCanvasPanel();
         InitializeOptionsOverflow();
         EnableWheelHorizontalScroll(TabStripContent, TabStripScroller);
         EnableEdgeFade(TabStripScroller);
@@ -135,6 +136,7 @@ public sealed partial class MainWindow : Window
         HRulerHost.IsVisible = s.ShowRulers;
         VRulerHost.IsVisible = s.ShowRulers;
         Canvas.SetCheckerboard(s.CheckerboardBrightness);
+        Canvas.AnchorTopLeft = SettingsMapper.IsTopLeft(s.CanvasPosition);
         _options.Antialiasing = true;
         UpdateRulers();
     }
@@ -416,14 +418,7 @@ public sealed partial class MainWindow : Window
         foreach (var (label, unit) in new[] { ("Pixels", MeasurementUnit.Pixel), ("Inches", MeasurementUnit.Inch), ("Centimeters", MeasurementUnit.Centimeter) })
         {
             var item = new MenuItem { Header = label, ToggleType = MenuItemToggleType.Radio, IsChecked = currentUnit == unit };
-            item.Click += (_, _) =>
-            {
-                App.Settings.Units = label;
-                App.SettingsService.Save(App.Settings);
-                foreach (var doc in _documents) doc.Document.Unit = unit;
-                UpdateStatus();
-                BuildDynamicMenus();
-            };
+            item.Click += (_, _) => SetMeasurementUnit(label);
             UnitsMenu.Items.Add(item);
         }
     }
@@ -821,6 +816,7 @@ public sealed partial class MainWindow : Window
         TopUndoBtn.IsEnabled = HistoryUndoBtn.IsEnabled = canUndo;
         TopRedoBtn.IsEnabled = HistoryRedoBtn.IsEnabled = _active.History.CanRedo;
         UpdateRulers();
+        SyncCanvasPanel();
     }
 
     private void UpdateZoomUi()
@@ -1024,6 +1020,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.F6) { ToggleHistoryPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F7) { ToggleLayersPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F8) { ToggleColorsPanel_Click(sender, e); e.Handled = true; return; }
+        if (e.Key == Key.F9) { ToggleCanvasPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F11) { FullScreen_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F4) { LayerProperties_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.Delete) { EraseSelection_Click(sender, e); e.Handled = true; return; }

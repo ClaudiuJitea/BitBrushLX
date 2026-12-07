@@ -127,6 +127,7 @@
             <MenuItem Header="_History (F6)" Click="ToggleHistoryPanel_Click"/>
             <MenuItem Header="_Layers (F7)" Click="ToggleLayersPanel_Click"/>
             <MenuItem Header="_Colors (F8)" Click="ToggleColorsPanel_Click"/>
+            <MenuItem Header="C_anvas (F9)" Click="ToggleCanvasPanel_Click"/>
             <Separator/>
             <MenuItem Header="_Next Image" InputGesture="Ctrl+Tab" Click="NextImage_Click"/>
             <MenuItem Header="_Previous Image" InputGesture="Ctrl+Shift+Tab" Click="PreviousImage_Click"/>
@@ -202,7 +203,7 @@
 
       <!-- Right Studio Inspector: floating cards on the workspace background -->
       <Border x:Name="RightPanel" Grid.Row="1" Grid.Column="2" Width="312" Background="{DynamicResource StudioBg1}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1,0,0,0" Padding="8">
-        <Grid x:Name="InspectorGrid" RowDefinitions="Auto,8,*,Auto,190">
+        <Grid x:Name="InspectorGrid" RowDefinitions="Auto,8,Auto,8,*,Auto,190">
           <!-- Colors -->
           <Border x:Name="ColorsPanel" Grid.Row="0" Classes="panel-card">
             <DockPanel>
@@ -258,8 +259,24 @@
             </DockPanel>
           </Border>
 
+          <!-- Canvas: size, resolution and units of the open image, edited in place (body built in MainWindow.Canvas.cs) -->
+          <Border x:Name="CanvasPanel" Grid.Row="2" Classes="panel-card">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,8,2">
+                <Button x:Name="CanvasHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="canvas">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="chevron" Data="M 1,1 L 4.5,4.5 L 8,1" Width="9" Height="6" RenderTransformOrigin="50%,50%" VerticalAlignment="Center"/>
+                    <ContentControl x:Name="CanvasHeaderIcon" VerticalAlignment="Center"/>
+                    <TextBlock Text="CANVAS" Classes="section-title"/>
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <StackPanel x:Name="CanvasBody" Spacing="8" Margin="12,4,12,12"/>
+            </DockPanel>
+          </Border>
+
           <!-- Layers -->
-          <Border x:Name="LayersPanel" Grid.Row="2" Classes="panel-card">
+          <Border x:Name="LayersPanel" Grid.Row="4" Classes="panel-card">
             <DockPanel>
               <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,10,2">
                 <Button x:Name="LayersHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="layers">
@@ -318,10 +335,10 @@
             </DockPanel>
           </Border>
 
-          <GridSplitter x:Name="InspectorSplitter" Grid.Row="3" Classes="card-splitter" ToolTip.Tip="Drag to resize Layers and History"/>
+          <GridSplitter x:Name="InspectorSplitter" Grid.Row="5" Classes="card-splitter" ToolTip.Tip="Drag to resize Layers and History"/>
 
           <!-- History -->
-          <Border x:Name="HistoryPanel" Grid.Row="4" Classes="panel-card">
+          <Border x:Name="HistoryPanel" Grid.Row="6" Classes="panel-card">
             <DockPanel>
               <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,6,8,2">
                 <Button x:Name="HistoryHeader" Classes="panel-header" Click="PanelHeader_Click" Tag="history">

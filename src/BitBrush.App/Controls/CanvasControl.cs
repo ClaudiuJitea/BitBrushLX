@@ -286,42 +286,56 @@ public sealed class CanvasControl : Control
 
     public void ZoomToWindow()
     {
-        if (Document is null || Bounds.Width <= 0 || Bounds.Height <= 0) { Zoom = 1; OffsetX = OffsetY = 16; return; }
+        if (Document is null || Bounds.Width <= 0 || Bounds.Height <= 0) { Zoom = 1; OffsetX = OffsetY = ViewMargin; return; }
         double margin = 32;
         double z = Math.Min((Bounds.Width - margin) / Document.Width, (Bounds.Height - margin) / Document.Height);
         Zoom = Math.Clamp(Math.Min(1.0, z), 0.01, 32);
         Center();
     }
 
+    /// <summary>Gap between the viewport edge and a document that fits inside it.</summary>
+    public const double ViewMargin = 16;
+
     /// <summary>
-    /// Keep the image centred on any axis where it fits inside the viewport; on axes where
-    /// it is larger, leave the user's pan alone.
+    /// Pin a document that fits in the viewport to the top-left corner (like MS Paint, and so the right and bottom
+    /// resize handles don't drag the canvas around) instead of centring it (like Photoshop or GIMP).
+    /// </summary>
+    public bool AnchorTopLeft { get; set; } = true;
+
+    /// <summary>
+    /// On any axis where the image fits inside the viewport, keep it at its resting place (top-left margin or
+    /// centred); on axes where it is larger, leave the user's pan alone.
     /// </summary>
     private void NormalizeView()
     {
         if (Document is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
-        const double margin = 16;
         double w = Document.Width * Zoom, h = Document.Height * Zoom;
-        if (w + 2 * margin <= Bounds.Width) OffsetX = Math.Round((Bounds.Width - w) / 2);
-        if (h + 2 * margin <= Bounds.Height) OffsetY = Math.Round((Bounds.Height - h) / 2);
+        if (w + 2 * ViewMargin <= Bounds.Width) OffsetX = AnchorTopLeft ? ViewMargin : Math.Round((Bounds.Width - w) / 2);
+        if (h + 2 * ViewMargin <= Bounds.Height) OffsetY = AnchorTopLeft ? ViewMargin : Math.Round((Bounds.Height - h) / 2);
     }
 
-    public void OriginTopLeft()
+    /// <summary>Move the image to its resting place: the top-left margin, or centred (never closer than the margin).</summary>
+    public void Center()
     {
         if (Document is null) return;
-        OffsetX = 16;
-        OffsetY = 16;
+        if (AnchorTopLeft)
+        {
+            OffsetX = OffsetY = ViewMargin;
+        }
+        else
+        {
+            OffsetX = Math.Max(ViewMargin, Math.Round((Bounds.Width - Document.Width * Zoom) / 2));
+            OffsetY = Math.Max(ViewMargin, Math.Round((Bounds.Height - Document.Height * Zoom) / 2));
+        }
         ViewChanged?.Invoke();
         InvalidateVisual();
     }
 
-    public void Center()
+    /// <summary>Re-place the image after <see cref="AnchorTopLeft"/> or the document size changed.</summary>
+    public void ApplyPlacement()
     {
         if (Document is null) return;
-        OffsetX = Math.Round((Bounds.Width - Document.Width * Zoom) / 2);
-        OffsetY = Math.Round((Bounds.Height - Document.Height * Zoom) / 2);
-        if (OffsetX < 16) OffsetX = 16;
-        if (OffsetY < 16) OffsetY = 16;
+        NormalizeView();
         ViewChanged?.Invoke();
         InvalidateVisual();
     }

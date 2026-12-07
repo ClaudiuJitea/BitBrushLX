@@ -166,16 +166,18 @@ public sealed class NewImageDialog : Window
     {
         Title = "New Image";
         Dlg.InitModal(this, 410);
-        _width = Dlg.Stepper(800, 1, 100000);
-        _height = Dlg.Stepper(600, 1, 100000);
-        _dpi = Dlg.Stepper(96, 1, 1200);
+        // Starts from the defaults in Settings > New image.
+        var settings = App.Settings;
+        _width = Dlg.Stepper(Math.Clamp(settings.NewImageWidth, 1, 100000), 1, 100000);
+        _height = Dlg.Stepper(Math.Clamp(settings.NewImageHeight, 1, 100000), 1, 100000);
+        _dpi = Dlg.Stepper(Math.Clamp(settings.NewImageDpi, 1, 1200), 1, 1200);
         _unit = new ComboBox
         {
             ItemsSource = new[] { "Pixels", "Inches", "Centimeters" },
             SelectedIndex = (int)Services.SettingsMapper.ParseUnit(App.Settings.Units),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        _background = new ComboBox { ItemsSource = new[] { "White", "Transparent", "Primary color", "Secondary color" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        _background = new ComboBox { ItemsSource = Services.SettingsMapper.BackgroundLabels, SelectedIndex = Services.SettingsMapper.BackgroundIndex(settings.NewImageBackground), HorizontalAlignment = HorizontalAlignment.Stretch };
 
         var body = new StackPanel
         {

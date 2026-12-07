@@ -757,7 +757,7 @@ public sealed partial class MainWindow
         int ax = anchor % 3, ay = anchor / 3;
         int offsetX = ax switch { 0 => 0, 1 => (w - doc.Width) / 2, _ => w - doc.Width };
         int offsetY = ay switch { 0 => 0, 1 => (h - doc.Height) / 2, _ => h - doc.Height };
-        ColorBgra fill = dialog.FillIndex switch { 1 => ColorBgra.Transparent, _ => _secondary };
+        ColorBgra fill = dialog.FillIndex switch { 0 => ColorBgra.White, 1 => ColorBgra.Transparent, _ => _secondary };
         var before = DocumentState.Capture(doc);
         doc.ResizeCanvas(w, h, offsetX, offsetY, fill);
         PushDocumentStateChange(HistoryNames.CanvasSize, before, _active);
@@ -890,6 +890,8 @@ public sealed partial class MainWindow
         HRulerHost.IsVisible = App.Settings.ShowRulers;
         VRulerHost.IsVisible = App.Settings.ShowRulers;
         Canvas.SetCheckerboard(App.Settings.CheckerboardBrightness);
+        Canvas.AnchorTopLeft = SettingsMapper.IsTopLeft(App.Settings.CanvasPosition);
+        Canvas.ApplyPlacement();
         Canvas.RecomposeAll();
         UpdateStatus();
         BuildDynamicMenus();
