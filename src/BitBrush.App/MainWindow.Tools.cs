@@ -68,11 +68,15 @@ public sealed partial class MainWindow
 
     private void StepBrushWidth(bool increase)
     {
-        int current = Math.Clamp((int)Math.Round(_options.BrushWidth), 1, 1000);
+        bool pencil = _active?.ActiveTool is PencilTool;
+        int max = pencil ? PencilTool.MaxSize : 1000;
+        int current = Math.Clamp(pencil ? _options.PencilSize : (int)Math.Round(_options.BrushWidth), 1, max);
         int next = increase
             ? Math.Max(current + 1, (int)Math.Round(current * 1.25))
             : Math.Min(current - 1, (int)Math.Round(current / 1.25));
-        _options.BrushWidth = Math.Clamp(next, 1, 1000);
+        next = Math.Clamp(next, 1, max);
+        if (pencil) _options.PencilSize = next;
+        else _options.BrushWidth = next;
         BuildOptionsBar();
         UpdateBrushHoverOverlay(_lastImageX, _lastImageY);
     }
@@ -83,10 +87,8 @@ public sealed partial class MainWindow
         if (!Canvas.IsPointerOver) return;
         if (tool is PencilTool)
         {
-            double px = Math.Floor(x);
-            double py = Math.Floor(y);
             Canvas.Overlay.Clear();
-            Canvas.Overlay.Rectangles.Add((px, py, px + 1, py + 1));
+            PencilTool.AddHoverOutline(Canvas.Overlay, x, y, _options);
             Canvas.InvalidateVisual();
             return;
         }
@@ -197,11 +199,26 @@ public sealed partial class MainWindow
                 AddBrushOptions(includeBlend: true, includeHardness: true);
                 break;
             case "pencil":
-                OptionsBar.Children.Add(LabelText("1 px aliased"));
+            {
+                CheckBox? pixelPerfect = null;
+                AddNumberOption("Size", _options.PencilSize, 1, PencilTool.MaxSize, v =>
+                {
+                    _options.PencilSize = (int)Math.Round(v);
+                    if (pixelPerfect is not null) pixelPerfect.IsEnabled = _options.PencilSize == 1;
+                    UpdateBrushHoverOverlay(_lastImageX, _lastImageY);
+                });
+                AddComboOption("Tip", new[] { "Square", "Round" }, (int)_options.PencilTip, i => _options.PencilTip = (PencilTip)i);
+                pixelPerfect = AddCheckOption("Pixel-perfect", _options.PencilPixelPerfect, v => _options.PencilPixelPerfect = v);
+                pixelPerfect.IsEnabled = _options.PencilSize == 1;
+                ToolTip.SetTip(pixelPerfect, "Remove the extra corner pixels from freehand lines (1 px only)");
+                ToolTip.SetShowOnDisabled(pixelPerfect, true);
+                var autoErase = AddCheckOption("Auto-erase", _options.PencilAutoErase, v => _options.PencilAutoErase = v);
+                ToolTip.SetTip(autoErase, "Starting on a pixel that already has the drawing color paints with the other color");
                 AddSliderOption("Opacity", _options.Opacity, 1, 255, v => _options.Opacity = (byte)Math.Clamp((int)Math.Round(v), 1, 255),
                     v => $"{(int)Math.Round(v * 100 / 255)}%");
                 AddBlendOptions();
                 break;
+            }
             case "recolor":
                 AddBrushOptions(includeBlend: false, includeHardness: true);
                 AddSliderOption("Tolerance", _options.Tolerance, 0, 100, v => _options.Tolerance = (int)v);
@@ -533,7 +550,7 @@ public sealed partial class MainWindow
         OptionsBar.Children.Add(OptionGroup(LabelText(label), combo));
     }
 
-    private void AddCheckOption(string label, bool value, Action<bool> set)
+    private CheckBox AddCheckOption(string label, bool value, Action<bool> set)
     {
         AddOptionDivider();
         var check = new CheckBox
@@ -545,5 +562,6 @@ public sealed partial class MainWindow
         };
         check.IsCheckedChanged += (_, _) => set(check.IsChecked == true);
         OptionsBar.Children.Add(check);
+        return check;
     }
 }

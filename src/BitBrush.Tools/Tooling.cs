@@ -22,12 +22,25 @@ public readonly record struct PointerInput(
     double Pressure = 1.0,
     double WheelDelta = 0);
 
+public enum PencilTip
+{
+    Square,
+    Round,
+}
+
 /// <summary>Options shared by the tool bar. Defaults follow the specified option enums where recorded.</summary>
 public sealed class ToolOptions
 {
     public double BrushWidth { get; set; } = 10;
     public int BrushHardness { get; set; } = 80;
     public bool Antialiasing { get; set; } = true;
+    /// <summary>Pencil size in whole pixels, separate from <see cref="BrushWidth"/>.</summary>
+    public int PencilSize { get; set; } = 1;
+    public PencilTip PencilTip { get; set; } = PencilTip.Square;
+    /// <summary>Drop the surplus corner pixels of freehand 1 px pencil strokes.</summary>
+    public bool PencilPixelPerfect { get; set; } = true;
+    /// <summary>Pencil strokes that start on the drawing color paint with the other color.</summary>
+    public bool PencilAutoErase { get; set; }
     public LayerBlendMode BlendMode { get; set; } = LayerBlendMode.Normal;
     public byte Opacity { get; set; } = 255;
     public int Tolerance { get; set; } = 25;

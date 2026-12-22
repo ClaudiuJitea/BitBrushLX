@@ -24,6 +24,7 @@ Living checklist. A box is checked only when the implementation exists **and** i
 - [x] Rectangle/Ellipse/Lasso/Magic Wand selection with Replace/Union/Exclude/Intersect/Xor
 - [x] Move Selection / Move Pixels
 - [x] Paintbrush, Pencil, Eraser, Color Picker, Paint Bucket
+- [x] Pencil: own size, square/round tip, pixel-perfect strokes, Shift lines (join and 1:1 / 2:1 snapping), auto-erase
 - [x] Colors panel: primary/secondary, swap/reset, RGBA/hex, 96-swatch palette
 - [x] Clipboard: cut/copy/copy flattened/paste/paste layer/paste image + outline text
 

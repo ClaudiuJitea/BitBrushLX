@@ -358,7 +358,7 @@ public sealed class ToolTests
     {
         var (doc, context, _) = MakeContext();
         context.PrimaryColor = ColorBgra.Black;
-        context.Options.BrushWidth = 20; // Ignored by 1px aliased Pencil
+        context.Options.BrushWidth = 20; // The pencil has its own size
         context.Options.Opacity = 128;
 
         var tool = new PencilTool();

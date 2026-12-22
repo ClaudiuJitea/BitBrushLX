@@ -266,60 +266,56 @@ public static class BrushEngine
             : RectI.Empty;
     }
 
-    /// <summary>Non-compounding 1px aliased Bresenham stroke against the pre-stroke surface.</summary>
-    internal static RectI PencilStroke(
-        Surface target,
-        Surface before,
-        byte[] strokeCoverage,
-        double x0, double y0, double x1, double y1,
-        ColorBgra color, LayerBlendMode mode, byte opacity, SelectionMask? clip)
+    /// <summary>
+    /// One aliased pencil dab whose top-left pixel is (left, top). Pixels already covered by the stroke are left
+    /// alone, so strokes never compound; the indices of newly covered pixels are appended to
+    /// <paramref name="touched"/> so that <see cref="PencilRestore"/> can take them back.
+    /// </summary>
+    /// <param name="insets">Pixels to skip at both ends of each row; its length is the pencil size.</param>
+    internal static RectI PencilDab(
+        Surface target, Surface before, byte[] strokeCoverage,
+        int left, int top, int[] insets,
+        ColorBgra color, LayerBlendMode mode, byte opacity, SelectionMask? clip, List<int> touched)
     {
+        int size = insets.Length;
         int w = target.Width;
-        int h = target.Height;
         var beforePixels = before.Pixels;
         var dstPixels = target.Pixels;
-
-        int ix0 = (int)Math.Floor(x0), iy0 = (int)Math.Floor(y0);
-        int ix1 = (int)Math.Floor(x1), iy1 = (int)Math.Floor(y1);
-        int dx = Math.Abs(ix1 - ix0), sx = ix0 < ix1 ? 1 : -1;
-        int dy = -Math.Abs(iy1 - iy0), sy = iy0 < iy1 ? 1 : -1;
-        int err = dx + dy;
-
-        int dirtyMinX = int.MaxValue, dirtyMinY = int.MaxValue;
-        int dirtyMaxX = int.MinValue, dirtyMaxY = int.MinValue;
-
-        while (true)
+        int minY = Math.Max(0, top), maxY = Math.Min(target.Height, top + size);
+        for (int y = minY; y < maxY; y++)
         {
-            if ((uint)ix0 < (uint)w && (uint)iy0 < (uint)h)
+            int inset = insets[y - top];
+            int minX = Math.Max(0, left + inset), maxX = Math.Min(w, left + size - inset);
+            for (int x = minX; x < maxX; x++)
             {
-                int idx = iy0 * w + ix0;
-                if (strokeCoverage[idx] == 0)
-                {
-                    byte cover = clip is null ? (byte)255 : clip[ix0, iy0];
-                    if (cover > 0)
-                    {
-                        strokeCoverage[idx] = cover;
-                        var next = BlendOps.BlendWithCoverage(beforePixels[idx], color, mode, opacity, cover);
-                        if (next != dstPixels[idx])
-                        {
-                            dstPixels[idx] = next;
-                            if (ix0 < dirtyMinX) dirtyMinX = ix0;
-                            if (ix0 > dirtyMaxX) dirtyMaxX = ix0;
-                            if (iy0 < dirtyMinY) dirtyMinY = iy0;
-                            if (iy0 > dirtyMaxY) dirtyMaxY = iy0;
-                        }
-                    }
-                }
+                int idx = y * w + x;
+                if (strokeCoverage[idx] != 0) continue;
+                byte cover = clip is null ? (byte)255 : clip[x, y];
+                if (cover == 0) continue;
+                strokeCoverage[idx] = cover;
+                dstPixels[idx] = BlendOps.BlendWithCoverage(beforePixels[idx], color, mode, opacity, cover);
+                touched.Add(idx);
             }
-            if (ix0 == ix1 && iy0 == iy1) break;
-            int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; ix0 += sx; }
-            if (e2 <= dx) { err += dx; iy0 += sy; }
         }
+        return new RectI(left, top, size, size).Intersect(target.Bounds);
+    }
 
-        return dirtyMaxX >= dirtyMinX && dirtyMaxY >= dirtyMinY
-            ? RectI.FromLtrb(dirtyMinX, dirtyMinY, dirtyMaxX + 1, dirtyMaxY + 1)
-            : RectI.Empty;
+    /// <summary>Take pencil pixels back to their pre-stroke state and clear the list.</summary>
+    internal static RectI PencilRestore(Surface target, Surface before, byte[] strokeCoverage, List<int> touched)
+    {
+        if (touched.Count == 0) return RectI.Empty;
+        int w = target.Width;
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+        foreach (int idx in touched)
+        {
+            strokeCoverage[idx] = 0;
+            target.Pixels[idx] = before.Pixels[idx];
+            int x = idx % w, y = idx / w;
+            minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+            minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+        }
+        touched.Clear();
+        return RectI.FromLtrb(minX, minY, maxX + 1, maxY + 1);
     }
 }
 

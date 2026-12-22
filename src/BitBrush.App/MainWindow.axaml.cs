@@ -95,16 +95,8 @@ public sealed partial class MainWindow : Window
     private void InitializeActionIcons()
     {
         if (BrandIconService.WindowIcon is { } windowIcon) Icon = windowIcon;
-        if (BrandIconService.UiBitmap is { } brandBmp)
-        {
-            var brandImage = new Image { Source = brandBmp, Width = 19, Height = 19, Stretch = Stretch.Uniform };
-            RenderOptions.SetBitmapInterpolationMode(brandImage, BitmapInterpolationMode.HighQuality);
-            BrandIconHost.Content = brandImage;
-        }
-        else
-        {
-            BrandIconHost.Content = ToolIcons.CreateActionIcon("logo", 19);
-        }
+        TopOpenBtn.Content = ToolIcons.CreateActionIcon("open", 14);
+        TopSaveBtn.Content = ToolIcons.CreateActionIcon("save", 14);
         NewTabButton.Content = ToolIcons.CreateActionIcon("add", 13);
         ColorsHeaderIcon.Content = ToolIcons.CreateActionIcon("colors", 14);
         LayersHeaderIcon.Content = ToolIcons.CreateActionIcon("layers", 14);
@@ -148,6 +140,10 @@ public sealed partial class MainWindow : Window
         var d = App.Settings.ToolDefaults;
         if (d.TryGetValue("BrushWidth", out var v) && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var width)) _options.BrushWidth = width;
         if (d.TryGetValue("BrushHardness", out v) && int.TryParse(v, out var hardness)) _options.BrushHardness = Math.Clamp(hardness, 0, 100);
+        if (d.TryGetValue("PencilSize", out v) && int.TryParse(v, out var pencilSize)) _options.PencilSize = Math.Clamp(pencilSize, 1, PencilTool.MaxSize);
+        if (d.TryGetValue("PencilTip", out v) && Enum.TryParse<PencilTip>(v, out var pencilTip) && Enum.IsDefined(pencilTip)) _options.PencilTip = pencilTip;
+        if (d.TryGetValue("PencilPixelPerfect", out v) && bool.TryParse(v, out var pixelPerfect)) _options.PencilPixelPerfect = pixelPerfect;
+        if (d.TryGetValue("PencilAutoErase", out v) && bool.TryParse(v, out var autoErase)) _options.PencilAutoErase = autoErase;
         if (d.TryGetValue("Opacity", out v) && byte.TryParse(v, out var opacity)) _options.Opacity = opacity;
         if (d.TryGetValue("Antialiasing", out v) && bool.TryParse(v, out var aa)) _options.Antialiasing = aa;
         if (d.TryGetValue("BlendMode", out v) && Enum.TryParse<LayerBlendMode>(v, out var blend)) _options.BlendMode = blend;
@@ -166,6 +162,10 @@ public sealed partial class MainWindow : Window
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         d["BrushWidth"] = _options.BrushWidth.ToString(ci);
         d["BrushHardness"] = _options.BrushHardness.ToString(ci);
+        d["PencilSize"] = _options.PencilSize.ToString(ci);
+        d["PencilTip"] = _options.PencilTip.ToString();
+        d["PencilPixelPerfect"] = _options.PencilPixelPerfect.ToString();
+        d["PencilAutoErase"] = _options.PencilAutoErase.ToString();
         d["Opacity"] = _options.Opacity.ToString(ci);
         d["Antialiasing"] = _options.Antialiasing.ToString();
         d["BlendMode"] = _options.BlendMode.ToString();
@@ -777,6 +777,10 @@ public sealed partial class MainWindow : Window
     private void UpdateTitle()
     {
         Title = _active is null ? "BitBrushLX" : $"{_active.Document.Name}{(_active.Document.IsDirty ? " •" : "")} — BitBrushLX";
+        bool unsaved = _active?.Document.IsDirty == true;
+        UnsavedDot.IsVisible = unsaved;
+        TopSaveBtn.IsEnabled = _active is not null;
+        ToolTip.SetTip(TopSaveBtn, unsaved ? "Save (Ctrl+S): unsaved changes" : "Save (Ctrl+S)");
     }
 
     private void OnDocumentEdited(DocumentVm vm, RectI? rect = null)

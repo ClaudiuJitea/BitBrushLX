@@ -163,63 +163,250 @@ public sealed class PaintBrushTool : CoverageBrushToolBase
             PaintColor, context.Options.BlendMode, context.Options.Opacity, clip, pressure, includeStart);
 }
 
+/// <summary>
+/// Pixel-art pencil: hard-edged, snapped to the pixel grid. Positions are the top-left pixel of the tip, so an
+/// even-sized tip straddles the nearest pixel corner and an odd-sized one is centred on the pixel under the pointer.
+/// </summary>
 public sealed class PencilTool : StrokeToolBase
 {
-    private byte[]? _strokeCoverage;
-    private double _pixelX;
-    private double _pixelY;
+    public const int MaxSize = 64;
+
+    private byte[]? _coverage;
+    private int[] _insets = { 0 };
+    private int _size = 1;
+    private (int X, int Y) _pos;
+
+    // Pixel-perfect state: the pixel before _pos, and what the dab at _pos newly painted.
+    private (int X, int Y)? _previous;
+    private readonly List<int> _lastDab = new();
+
+    // Straight-line state: while a line is live, everything it painted can be taken back.
+    private (int X, int Y)? _lineStart;
+    private readonly List<int> _linePixels = new();
+    private bool _connecting;
+
+    // Centre of the tip where the previous stroke ended; Shift+click draws from here.
+    private (double X, double Y)? _anchor;
 
     public override string Id => "pencil";
     public override string Name => "Pencil";
     public override string Shortcut => "P";
-    public override string HelpText => "1 px aliased pixel tool. Left click draws primary color, right click draws secondary color.";
+    public override string HelpText => "Draw hard-edged pixels; right click uses the secondary color. Shift+click joins to the last point, Shift+drag draws a straight line.";
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
         base.Begin(context, pointer);
         BeginStroke(context, pointer);
-        _strokeCoverage = new byte[context.Document.Width * context.Document.Height];
-        _pixelX = Math.Floor(pointer.X);
-        _pixelY = Math.Floor(pointer.Y);
-        if (Before is null) return;
-        var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
-        var r = BrushEngine.PencilStroke(context.ActiveLayer.Surface, Before, _strokeCoverage,
-            pointer.X, pointer.Y, pointer.X, pointer.Y,
-            PaintColor, context.Options.BlendMode, context.Options.Opacity, clip);
-        MarkDirty(context, r);
+        _coverage = new byte[context.Document.Width * context.Document.Height];
+        _size = ClampSize(context.Options.PencilSize);
+        _insets = BuildInsets(_size, context.Options.PencilTip);
+        _previous = null;
+        _lineStart = null;
+        _connecting = false;
+        _lastDab.Clear();
+        _linePixels.Clear();
+        if (context.Options.PencilAutoErase) ApplyAutoErase(context, pointer);
+
+        _pos = TipOrigin(pointer.X, pointer.Y, _size);
+        if (pointer.Shift && _anchor is { } anchor)
+        {
+            _connecting = true;
+            var from = TipOrigin(anchor.X, anchor.Y, _size);
+            // A translucent join must not darken the pixel the previous stroke already painted.
+            bool opaque = PaintColor.A == 255 && context.Options.Opacity == 255;
+            MarkDirty(context, DrawLine(context, from, _pos, _linePixels, includeStart: opaque || from == _pos));
+        }
+        else
+        {
+            MarkDirty(context, Dab(context, _pos, _lastDab));
+        }
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
-        _pixelX = Math.Floor(pointer.X);
-        _pixelY = Math.Floor(pointer.Y);
-        if (Before is not null && _strokeCoverage is not null)
-        {
-            var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
-            var r = BrushEngine.PencilStroke(context.ActiveLayer.Surface, Before, _strokeCoverage,
-                Last.X, Last.Y, pointer.X, pointer.Y,
-                PaintColor, context.Options.BlendMode, context.Options.Opacity, clip);
-            MarkDirty(context, r);
-        }
         Last = pointer;
+        if (Before is null || _coverage is null) return;
+        var target = TipOrigin(pointer.X, pointer.Y, _size);
+
+        if (_connecting)
+        {
+            // Ignore the jitter of a click; a real drag either constrains from the press point or draws on.
+            double threshold = Math.Max(1.0, 4.0 / Math.Max(0.01, context.ViewZoom));
+            if (Math.Abs(pointer.X - Start.X) < threshold && Math.Abs(pointer.Y - Start.Y) < threshold) return;
+            _connecting = false;
+            if (pointer.Shift) _lineStart = _pos;
+            else _linePixels.Clear();
+        }
+
+        if (pointer.Shift)
+        {
+            if (_lineStart is null)
+            {
+                _lineStart = _pos;
+                _linePixels.Clear();
+            }
+            var start = _lineStart.Value;
+            var damage = BrushEngine.PencilRestore(context.ActiveLayer.Surface, Before, _coverage, _linePixels);
+            _pos = SnapLine(start, target);
+            MarkDirty(context, damage.Union(DrawLine(context, start, _pos, _linePixels, includeStart: true)));
+            _previous = null;
+            _lastDab.Clear();
+            return;
+        }
+
+        _lineStart = null;
+        _linePixels.Clear();
+        MarkDirty(context, DrawFreehand(context, target));
     }
 
     public override void End(ToolContext context, PointerInput pointer)
     {
+        if (Active) _anchor = (_pos.X + _size / 2.0, _pos.Y + _size / 2.0);
         Active = false;
-        _strokeCoverage = null;
+        _coverage = null;
         CommitStroke(context);
     }
 
     public override void Cancel(ToolContext context)
     {
-        _strokeCoverage = null;
+        _coverage = null;
         base.Cancel(context);
     }
 
     public override void DrawOverlay(ToolOverlay overlay)
     {
-        if (Active) overlay.Rectangles.Add((_pixelX, _pixelY, _pixelX + 1, _pixelY + 1));
+        if (Active) AddTipOutline(overlay, _pos, _size, _insets[0] > 0);
+    }
+
+    /// <summary>Outline of the pixels a click at the given image position would paint.</summary>
+    public static void AddHoverOutline(ToolOverlay overlay, double x, double y, ToolOptions options)
+    {
+        int size = ClampSize(options.PencilSize);
+        AddTipOutline(overlay, TipOrigin(x, y, size), size, BuildInsets(size, options.PencilTip)[0] > 0);
+    }
+
+    private static void AddTipOutline(ToolOverlay overlay, (int X, int Y) origin, int size, bool round)
+    {
+        if (round) overlay.Circles.Add((origin.X + size / 2.0, origin.Y + size / 2.0, size / 2.0));
+        else overlay.Rectangles.Add((origin.X, origin.Y, origin.X + size, origin.Y + size));
+    }
+
+    private static int ClampSize(int size) => Math.Clamp(size, 1, MaxSize);
+
+    private static (int X, int Y) TipOrigin(double x, double y, int size)
+        => ((int)Math.Floor(x - size / 2.0 + 0.5), (int)Math.Floor(y - size / 2.0 + 0.5));
+
+    private static int[] BuildInsets(int size, PencilTip tip)
+    {
+        var insets = new int[size];
+        if (tip == PencilTip.Square) return insets;
+        // Slightly under the true radius: 3 px becomes a plus and larger tips lose their single-pixel bumps.
+        double radius = size / 2.0 - 0.2;
+        for (int row = 0; row < size; row++)
+        {
+            double dy = row + 0.5 - size / 2.0;
+            int inset = 0;
+            while (inset < (size - 1) / 2)
+            {
+                double dx = inset + 0.5 - size / 2.0;
+                if (dx * dx + dy * dy <= radius * radius) break;
+                inset++;
+            }
+            insets[row] = inset;
+        }
+        return insets;
+    }
+
+    /// <summary>Starting on a pixel that already has the drawing color swaps to the other color for this stroke.</summary>
+    private void ApplyAutoErase(ToolContext context, PointerInput pointer)
+    {
+        int x = (int)Math.Floor(pointer.X), y = (int)Math.Floor(pointer.Y);
+        var surface = context.ActiveLayer.Surface;
+        if ((uint)x >= (uint)surface.Width || (uint)y >= (uint)surface.Height || surface[x, y] != PaintColor) return;
+        PaintColor = pointer.Button == PointerButton.Right ? context.PrimaryColor : context.SecondaryColor;
+    }
+
+    private RectI Dab(ToolContext context, (int X, int Y) at, List<int> touched)
+    {
+        var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
+        return BrushEngine.PencilDab(context.ActiveLayer.Surface, Before!, _coverage!, at.X, at.Y, _insets,
+            PaintColor, context.Options.BlendMode, context.Options.Opacity, clip, touched);
+    }
+
+    private RectI DrawLine(ToolContext context, (int X, int Y) from, (int X, int Y) to, List<int> touched, bool includeStart)
+    {
+        var dirty = includeStart ? Dab(context, from, touched) : RectI.Empty;
+        foreach (var p in LinePixels(from, to)) dirty = dirty.Union(Dab(context, p, touched));
+        return dirty;
+    }
+
+    private RectI DrawFreehand(ToolContext context, (int X, int Y) target)
+    {
+        bool pixelPerfect = _size == 1 && context.Options.PencilPixelPerfect;
+        var dirty = RectI.Empty;
+        foreach (var next in LinePixels(_pos, target))
+        {
+            // previous → _pos → next turning a corner: the two ends already touch diagonally, so _pos is surplus.
+            // Only pixels this step itself painted are taken back, never ones an earlier part of the stroke needs.
+            if (pixelPerfect && _previous is { } a
+                && Math.Abs(next.X - a.X) == 1 && Math.Abs(next.Y - a.Y) == 1
+                && (_pos.X == a.X || _pos.Y == a.Y))
+            {
+                dirty = dirty.Union(BrushEngine.PencilRestore(context.ActiveLayer.Surface, Before!, _coverage!, _lastDab));
+            }
+            else
+            {
+                _previous = _pos;
+            }
+            _lastDab.Clear();
+            dirty = dirty.Union(Dab(context, next, _lastDab));
+            _pos = next;
+        }
+        return dirty;
+    }
+
+    /// <summary>Bresenham from one pixel to another, without the starting pixel.</summary>
+    private static IEnumerable<(int X, int Y)> LinePixels((int X, int Y) from, (int X, int Y) to)
+    {
+        int x = from.X, y = from.Y;
+        int dx = Math.Abs(to.X - x), sx = x < to.X ? 1 : -1;
+        int dy = -Math.Abs(to.Y - y), sy = y < to.Y ? 1 : -1;
+        int err = dx + dy;
+        while (x != to.X || y != to.Y)
+        {
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x += sx; }
+            if (e2 <= dx) { err += dx; y += sy; }
+            yield return (x, y);
+        }
+    }
+
+    /// <summary>
+    /// Snap to the slopes that give even stair-steps: horizontal, vertical, 1:1 and 2:1. A 2:1 line spans
+    /// 2k+1 by k pixels so that every step, the first and last included, is exactly two pixels long.
+    /// </summary>
+    private static (int X, int Y) SnapLine((int X, int Y) start, (int X, int Y) target)
+    {
+        int dx = target.X - start.X, dy = target.Y - start.Y;
+        int major = Math.Max(Math.Abs(dx), Math.Abs(dy)), minor = Math.Min(Math.Abs(dx), Math.Abs(dy));
+        if (major == 0) return start;
+        double angle = Math.Atan2(minor, major) * 180 / Math.PI;
+        const double TwoToOne = 26.565;
+        if (angle < TwoToOne / 2)
+        {
+            minor = 0;
+        }
+        else if (angle > (TwoToOne + 45) / 2)
+        {
+            major = minor = (major + minor + 1) / 2;
+        }
+        else
+        {
+            minor = Math.Max(0, (int)Math.Round((2 * major + minor - 2) / 5.0));
+            major = 2 * minor + 1;
+        }
+        bool wide = Math.Abs(dx) >= Math.Abs(dy);
+        return (start.X + Math.Sign(dx) * (wide ? major : minor), start.Y + Math.Sign(dy) * (wide ? minor : major));
     }
 }
 
