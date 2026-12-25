@@ -14,7 +14,7 @@ public sealed class OptionsBarLayoutTests
 
     [Theory]
     [InlineData(1000)]
-    [InlineData(1900)]
+    [InlineData(2100)] // The headless stand-in font is wider than the real one, where the longest bar needs about 1700.
     public void ToolOptions_StayOnOneLine_AndOverflowBehindTheMoreButton(double windowWidth)
     {
         Headless.Run(() =>
@@ -54,6 +54,43 @@ public sealed class OptionsBarLayoutTests
             }
             // The narrow window really exercises the overflow; the wide one shows everything for every tool.
             Assert.Equal(windowWidth < 1500, anyOverflow);
+            window.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData("shapes")]
+    [InlineData("line-curve")]
+    public void ShapeBlendAndOpacity_AreSeparateFromTheBrush(string toolId)
+    {
+        Headless.Run(() =>
+        {
+            const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var window = new MainWindow { Width = 1900, Height = 700 };
+            window.Show();
+            var options = (BitBrush.Tools.ToolOptions)typeof(MainWindow).GetField("_options", Private)!.GetValue(window)!;
+            var activate = typeof(MainWindow).GetMethod("ActivateTool", Private)!;
+            var bar = window.FindControl<BitBrush.App.Controls.OptionsBarPanel>("OptionsBar")!;
+            options.BlendMode = BitBrush.Core.LayerBlendMode.Difference;
+            options.Opacity = 100;
+
+            activate.Invoke(window, new object[] { toolId });
+            var groups = bar.Children.OfType<StackPanel>().ToList();
+            StackPanel Group(string label) => groups.Single(g => g.Children.OfType<TextBlock>().Any(t => t.Text == label));
+            var blend = Group("Blend").Children.OfType<ComboBox>().Single();
+            Assert.Equal("Normal", blend.SelectedItem);
+            Assert.Contains(Group("Opacity").Children.OfType<TextBlock>(), t => t.Text == "100%");
+
+            blend.SelectedItem = "Multiply";
+            Assert.Equal(BitBrush.Core.LayerBlendMode.Multiply, options.ShapeBlendMode);
+            Assert.Equal(BitBrush.Core.LayerBlendMode.Difference, options.BlendMode);
+            Assert.Equal(100, options.Opacity);
+            // Let queued layout work finish: it must not run on a closed window.
+            for (int pass = 0; pass < 3; pass++)
+            {
+                window.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            }
             window.Close();
         });
     }

@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using BitBrush.App.Dialogs;
 using BitBrush.App.Services;
 using BitBrush.Core;
@@ -18,7 +19,7 @@ public sealed partial class MainWindow
     private async Task ShowEffectAsync(IEffect effect)
     {
         FinalizePendingTool();
-        if (_active is null) return;
+        if (_active is null || RefuseFolder()) return;
 
         var vm = _active;
         // Effects that default to the palette colours (Outline Object, Gradient Bars…) read them here.
@@ -40,7 +41,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var layer = doc.ActiveLayer;
+        var layer = doc.EditTarget;
         // The layer's own surface is used for the on-canvas preview, so the effect works from a private copy.
         var original = layer.Surface.Clone();
         var previewed = RectI.Empty;
@@ -76,9 +77,10 @@ public sealed partial class MainWindow
 
         void ShowOnCanvas(Surface? result, RectI region)
         {
-            if (_active != vm || !ReferenceEquals(doc.ActiveLayer, layer)) return;
+            if (_active != vm || !ReferenceEquals(doc.EditTarget, layer)) return;
             var damage = previewed.Union(region);
             layer.Surface.CopyPixelsFrom(result ?? original, damage);
+            if (layer.LockTransparency) layer.Surface.RestoreAlpha(original, damage);
             previewed = result is null ? RectI.Empty : region;
             Canvas.Recompose(damage);
         }
@@ -136,7 +138,7 @@ public sealed partial class MainWindow
     private async Task RepeatLastEffectAsync()
     {
         FinalizePendingTool();
-        if (_active is null || _lastEffect is null || _lastConfig is null) return;
+        if (_active is null || _lastEffect is null || _lastConfig is null || RefuseFolder()) return;
         var doc = _active.Document;
         var selection = doc.Selection.IsEmpty ? null : doc.Selection.Clone();
         var context = await CreateEffectContextAsync(_lastEffect, doc, selection);
@@ -158,7 +160,7 @@ public sealed partial class MainWindow
             {
                 Name = l.Name,
                 Surface = l.Surface,
-                Visible = l.Visible,
+                Visible = l.IsShown,
                 Opacity = l.Opacity,
                 BlendMode = l.BlendMode,
             }).ToArray(),
@@ -174,8 +176,7 @@ public sealed partial class MainWindow
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
         try
         {
-            using var document = ImageIO.Load(path).Document;
-            return document.Flatten();
+            return ImageIO.LoadPicture(path);
         }
         catch
         {
@@ -187,23 +188,26 @@ public sealed partial class MainWindow
     {
         if (_active is null) return;
         var vm = _active;
-        var layer = vm.Document.ActiveLayer;
+        var layer = vm.Document.EditTarget;
         var selection = vm.Document.Selection.IsEmpty ? null : vm.Document.Selection;
         context ??= await CreateEffectContextAsync(effect, vm.Document, selection?.Clone());
         selection = EffectRenderer.ClipFor(effect, selection);
         var progressDialog = new ProgressDialog(effect.Name, $"Rendering {effect.Name}…");
-        progressDialog.Show(this);
+        SetBusy(true);
         try
         {
             var progress = new Progress<double>(progressDialog.Report);
             var source = layer.Surface;
-            var result = await Task.Run(() =>
+            var rendering = Task.Run(() =>
             {
                 using var rendered = EffectRenderer.Render(effect, source, config, selection?.GetBounds(), progressDialog.Token, progress, context);
                 var full = source.Clone();
                 EffectRenderer.ApplyMasked(full, rendered, selection);
                 return full;
             }, progressDialog.Token);
+            // Most effects are done at once; a window that only flashes up would be a nuisance.
+            if (await Task.WhenAny(rendering, Task.Delay(200)) != rendering) _ = progressDialog.ShowDialog(this);
+            var result = await rendering;
             if (progressDialog.Token.IsCancellationRequested)
             {
                 result.Dispose();
@@ -221,15 +225,31 @@ public sealed partial class MainWindow
         }
         finally
         {
+            SetBusy(false);
             if (progressDialog.IsVisible) progressDialog.Close();
         }
     }
 
     /// <summary>Swap a rendered layer result in as one history step.</summary>
+    /// <summary>
+    /// While pixels are computed in the background nothing may edit the image, or that edit would be overwritten by
+    /// the result. Input is ignored rather than the window disabled, which would gray it out for a moment.
+    /// </summary>
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        if (Content is Control content) content.IsHitTestVisible = !busy;
+    }
+
+    private bool _busy;
+
     private void CommitEffectResult(DocumentVm vm, Layer layer, string name, Surface result)
     {
+        // Written into the layer's own surface: structural history steps refer to that surface (see DocumentState).
         var before = layer.Surface.Clone();
-        layer.ReplaceSurface(result);
+        layer.Surface.CopyPixelsFrom(result);
+        if (layer.LockTransparency) layer.Surface.RestoreAlpha(before, before.Bounds);
+        result.Dispose();
         layer.IsDirty = true;
         var command = new LayerSnapshotCommand(name, layer, before);
         command.Commit();

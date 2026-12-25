@@ -7,6 +7,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        BitBrush.App.Services.CrashLog.Watch();
         BitBrush.App.Services.StartupNotification.Capture();
         App.StartupFiles.AddRange(args.Where(File.Exists));
         App.SingleInstance = new BitBrush.App.Services.SingleInstance();

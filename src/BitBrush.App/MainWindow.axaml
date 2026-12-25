@@ -53,42 +53,59 @@
             <MenuItem Header="Cu_t" InputGesture="Ctrl+X" Click="Cut_Click"/>
             <MenuItem Header="_Copy" InputGesture="Ctrl+C" Click="Copy_Click"/>
             <MenuItem Header="C_opy Flattened" InputGesture="Ctrl+Shift+C" Click="CopyFlattened_Click"/>
-            <MenuItem Header="Copy Selection _Outline" Click="CopyOutline_Click"/>
             <MenuItem Header="_Paste" InputGesture="Ctrl+V" Click="Paste_Click"/>
             <MenuItem Header="Paste into New _Layer" InputGesture="Ctrl+Shift+V" Click="PasteLayer_Click"/>
-            <MenuItem Header="Paste into New I_mage" Click="PasteImage_Click"/>
-            <MenuItem Header="Paste Selectio_n">
-              <MenuItem Header="_Replace" Tag="Replace" Click="PasteSelection_Click"/>
-              <MenuItem Header="_Add (union)" Tag="Union" Click="PasteSelection_Click"/>
-              <MenuItem Header="_Exclude" Tag="Exclude" Click="PasteSelection_Click"/>
-              <MenuItem Header="_Intersect" Tag="Intersect" Click="PasteSelection_Click"/>
-              <MenuItem Header="Invert (_xor)" Tag="Xor" Click="PasteSelection_Click"/>
-            </MenuItem>
+            <MenuItem Header="Paste into New I_mage" InputGesture="Ctrl+Alt+V" Click="PasteImage_Click"/>
             <Separator/>
+            <MenuItem Header="_Erase Selection" InputGesture="Delete" Click="EraseSelection_Click"/>
+            <MenuItem Header="_Fill With Primary Color" InputGesture="Back" Click="FillSelection_Click"/>
+            <Separator/>
+            <MenuItem Header="Fin_d Command..." InputGesture="Ctrl+E" Click="FindCommand_Click"/>
+            <MenuItem Header="Se_ttings..." Click="Settings_Click"/>
+          </MenuItem>
+          <MenuItem Header="_Select">
             <MenuItem Header="Select _All" InputGesture="Ctrl+A" Click="SelectAll_Click"/>
             <MenuItem Header="_Deselect" InputGesture="Ctrl+D" Click="Deselect_Click"/>
             <MenuItem Header="_Invert Selection" InputGesture="Ctrl+I" Click="InvertSelection_Click"/>
-            <MenuItem Header="_Erase Selection" InputGesture="Delete" Click="EraseSelection_Click"/>
-            <MenuItem Header="_Fill Selection" Click="FillSelection_Click"/>
-            <MenuItem Header="Cro_p to Selection" InputGesture="Ctrl+Shift+X" Click="CropToSelection_Click"/>
+            <MenuItem Header="Select _Layer Pixels" ToolTip.Tip="Select what is not transparent on the active layer" Click="SelectLayerPixels_Click"/>
             <Separator/>
-            <MenuItem Header="Se_ttings..." Click="Settings_Click"/>
+            <MenuItem Header="_Expand..." Click="GrowSelection_Click"/>
+            <MenuItem Header="_Contract..." Click="ShrinkSelection_Click"/>
+            <MenuItem Header="_Border..." Click="BorderSelection_Click"/>
+            <MenuItem Header="_Feather..." Click="FeatherSelection_Click"/>
+            <Separator/>
+            <MenuItem Header="Copy Selection _Outline" ToolTip.Tip="Copy the shape of the selection as text, to use it in another image" Click="CopyOutline_Click"/>
+            <MenuItem Header="_Paste Selection">
+              <MenuItem Header="_Replace" Tag="Replace" Click="PasteSelection_Click"/>
+              <MenuItem Header="_Add (union)" Tag="Union" Click="PasteSelection_Click"/>
+              <MenuItem Header="_Subtract" Tag="Exclude" Click="PasteSelection_Click"/>
+              <MenuItem Header="_Intersect" Tag="Intersect" Click="PasteSelection_Click"/>
+              <MenuItem Header="In_vert (xor)" Tag="Xor" Click="PasteSelection_Click"/>
+            </MenuItem>
           </MenuItem>
           <MenuItem Header="_View">
-            <MenuItem Header="Zoom _In" Click="ZoomIn_Click"/>
-            <MenuItem Header="Zoom _Out" Click="ZoomOut_Click"/>
+            <MenuItem Header="Zoom _In" InputGesture="Ctrl+OemPlus" Click="ZoomIn_Click"/>
+            <MenuItem Header="Zoom _Out" InputGesture="Ctrl+OemMinus" Click="ZoomOut_Click"/>
             <MenuItem Header="Zoom to _Window" InputGesture="Ctrl+B" Click="ZoomWindow_Click"/>
             <MenuItem Header="Zoom to _Selection" Click="ZoomSelection_Click"/>
             <MenuItem Header="_Actual Size" InputGesture="Ctrl+D0" Click="ActualSize_Click"/>
             <Separator/>
             <MenuItem x:Name="PixelGridMenu" Header="Pixel _grid" ToggleType="CheckBox" Click="PixelGrid_Click"/>
             <MenuItem x:Name="RulersMenu" Header="_Rulers" ToggleType="CheckBox" Click="Rulers_Click"/>
+            <MenuItem x:Name="GuidesMenu" Header="Gui_des" ToggleType="CheckBox" ToolTip.Tip="Show the guides. Drag them out of the rulers" Click="Guides_Click"/>
             <MenuItem Header="_Units" x:Name="UnitsMenu"/>
+            <Separator/>
+            <MenuItem Header="_New Guide..." Click="NewGuide_Click"/>
+            <MenuItem Header="Add _Center Guides" ToolTip.Tip="One guide across the middle in each direction" Click="CenterGuides_Click"/>
+            <MenuItem Header="C_lear Guides" Click="ClearGuides_Click"/>
+            <MenuItem x:Name="SnapGuidesMenu" Header="Snap _to Guides" ToggleType="CheckBox" ToolTip.Tip="Selections, shapes, lines, gradients, text and moved pixels align to guides nearby" Click="Snapping_Click"/>
+            <MenuItem x:Name="SnapImageMenu" Header="Snap to I_mage Edges and Center" ToggleType="CheckBox" Click="Snapping_Click"/>
             <Separator/>
             <MenuItem Header="_Full Screen" InputGesture="F11" Click="FullScreen_Click"/>
           </MenuItem>
           <MenuItem Header="_Image">
-            <MenuItem Header="Cro_p to Selection" Click="CropToSelection_Click"/>
+            <MenuItem Header="Cro_p to Selection" InputGesture="Ctrl+Shift+X" Click="CropToSelection_Click"/>
+            <MenuItem Header="_Trim to Content" ToolTip.Tip="Cut off transparent or single-color borders" Click="TrimToContent_Click"/>
             <MenuItem Header="_Resize..." InputGesture="Ctrl+R" Click="Resize_Click"/>
             <MenuItem Header="Canvas Si_ze..." InputGesture="Ctrl+Shift+R" Click="CanvasSize_Click"/>
             <Separator/>
@@ -104,8 +121,26 @@
             <MenuItem Header="_Add New Layer" InputGesture="Ctrl+Shift+N" Click="AddLayer_Click"/>
             <MenuItem Header="De_lete Layer" Click="DeleteLayer_Click"/>
             <MenuItem Header="_Duplicate Layer" InputGesture="Ctrl+Shift+D" Click="DuplicateLayer_Click"/>
+            <MenuItem Header="Layer Via _Copy" InputGesture="Ctrl+J" ToolTip.Tip="Copy the selected pixels to a new layer in the same place" Click="LayerViaCopy_Click"/>
             <MenuItem Header="_Merge Layer Down" InputGesture="Ctrl+M" Click="MergeLayerDown_Click"/>
             <MenuItem Header="_Import From File..." Click="ImportLayer_Click"/>
+            <Separator/>
+            <MenuItem Header="New _Folder from Layers" InputGesture="Ctrl+G" ToolTip.Tip="Put the selected layers into a folder. Select several with Ctrl+click or Shift+click in the Layers panel" Click="NewFolder_Click"/>
+            <MenuItem Header="_Ungroup Folder" InputGesture="Ctrl+Shift+G" ToolTip.Tip="Remove the folder, but not the layers in it" Click="Ungroup_Click"/>
+            <MenuItem Header="Clip to Layer _Below" InputGesture="Ctrl+Alt+G" ToolTip.Tip="Show the layer only where the one below it has pixels, or everywhere again" Click="ClipLayer_Click"/>
+            <Separator/>
+            <MenuItem Header="Layer Mas_k">
+              <MenuItem Header="Add, _Show Everything" ToolTip.Tip="Then paint black on the mask to hide parts of the layer" Click="AddMaskShowAll_Click"/>
+              <MenuItem Header="Add, _Hide Everything" ToolTip.Tip="Then paint white on the mask to show parts of the layer" Click="AddMaskHideAll_Click"/>
+              <MenuItem Header="Add from Se_lection" ToolTip.Tip="Show only what is selected" Click="AddMaskFromSelection_Click"/>
+              <Separator/>
+              <MenuItem Header="_Paint on Mask or Layer" ToolTip.Tip="Switch between painting on the mask and on the layer itself" Click="EditMask_Click"/>
+              <MenuItem Header="_Invert Mask" Click="InvertMask_Click"/>
+              <MenuItem Header="_Apply Mask" ToolTip.Tip="Erase what the mask hides and remove the mask" Click="ApplyMask_Click"/>
+              <MenuItem Header="_Delete Mask" ToolTip.Tip="Show the whole layer again" Click="DeleteMask_Click"/>
+            </MenuItem>
+            <MenuItem Header="Lock or Unlock Transparenc_y" ToolTip.Tip="Paint only on what is already there" Click="LockTransparency_Click"/>
+            <MenuItem Header="Turn Te_xt into Pixels" ToolTip.Tip="A text layer can no longer be edited as text afterwards, but painted on" Click="RasterizeText_Click"/>
             <Separator/>
             <MenuItem Header="Flip _Horizontal" Click="FlipLayerH_Click"/>
             <MenuItem Header="Flip _Vertical" Click="FlipLayerV_Click"/>
@@ -119,29 +154,31 @@
             <Separator/>
             <MenuItem Header="Go to _Top Layer" Click="GoToTopLayer_Click"/>
             <MenuItem Header="Go to _Bottom Layer" Click="GoToBottomLayer_Click"/>
-            <MenuItem Header="Go to Layer _Above" Click="GoToLayerAbove_Click"/>
-            <MenuItem Header="Go to Layer _Below" Click="GoToLayerBelow_Click"/>
+            <MenuItem Header="Go to Layer _Above" InputGesture="PageUp" Click="GoToLayerAbove_Click"/>
+            <MenuItem Header="Go to Layer _Below" InputGesture="PageDown" Click="GoToLayerBelow_Click"/>
             <MenuItem Header="To_ggle Layer Visibility" Click="ToggleLayerVisibility_Click"/>
             <Separator/>
             <MenuItem Header="Layer _Properties..." InputGesture="F4" Click="LayerProperties_Click"/>
           </MenuItem>
           <MenuItem x:Name="AdjustmentsMenu" Header="_Adjustments"/>
           <MenuItem x:Name="EffectsMenu" Header="Effe_cts"/>
-          <MenuItem Header="_Window">
-            <MenuItem Header="_Tools (F5)" Click="ToggleToolsPanel_Click"/>
-            <MenuItem Header="_History (F6)" Click="ToggleHistoryPanel_Click"/>
-            <MenuItem Header="_Layers (F7)" Click="ToggleLayersPanel_Click"/>
-            <MenuItem Header="_Colors (F8)" Click="ToggleColorsPanel_Click"/>
+          <MenuItem Header="_Window" SubmenuOpened="WindowMenu_Opened">
+            <MenuItem x:Name="ToolsPanelMenu" Header="_Tools" ToggleType="CheckBox" InputGesture="F5" Click="ToggleToolsPanel_Click"/>
+            <MenuItem x:Name="HistoryPanelMenu" Header="_History" ToggleType="CheckBox" InputGesture="F6" Click="ToggleHistoryPanel_Click"/>
+            <MenuItem x:Name="LayersPanelMenu" Header="_Layers" ToggleType="CheckBox" InputGesture="F7" Click="ToggleLayersPanel_Click"/>
+            <MenuItem x:Name="ColorsPanelMenu" Header="_Colors" ToggleType="CheckBox" InputGesture="F8" Click="ToggleColorsPanel_Click"/>
             <Separator/>
             <MenuItem Header="_Next Image" InputGesture="Ctrl+Tab" Click="NextImage_Click"/>
             <MenuItem Header="_Previous Image" InputGesture="Ctrl+Shift+Tab" Click="PreviousImage_Click"/>
           </MenuItem>
           <MenuItem Header="_Help">
-            <MenuItem Header="_About" Click="About_Click"/>
+            <MenuItem Header="_Keyboard Shortcuts" InputGesture="F1" Click="Shortcuts_Click"/>
             <MenuItem Header="_Documentation" Click="Documentation_Click"/>
             <MenuItem Header="_Plugins" Click="Plugins_Click"/>
+            <MenuItem Header="_Error Log" ToolTip.Tip="Details of errors, for a bug report. They stay on this computer" Click="ErrorLog_Click"/>
             <Separator/>
             <MenuItem Header="Check for _Updates..." Click="CheckForUpdates_Click"/>
+            <MenuItem Header="_About BitBrushLX" Click="About_Click"/>
           </MenuItem>
         </Menu>
 
@@ -202,6 +239,17 @@
             <controls:RulerControl x:Name="VRuler" Orientation="Vertical"/>
           </Border>
           <controls:CanvasControl x:Name="Canvas" Grid.Row="1" Grid.Column="1"/>
+          <!-- Shown while no image is open. -->
+          <Border x:Name="EmptyState" Grid.Row="1" Grid.Column="1" IsVisible="False" Background="{DynamicResource StudioBg0}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+              <TextBlock Text="No image open" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                <Button Classes="dialog-btn" Content="New Image..." Click="New_Click"/>
+                <Button Classes="dialog-btn accent" Content="Open..." Click="Open_Click"/>
+              </StackPanel>
+              <TextBlock Text="or drop image files here" FontSize="12" Foreground="{DynamicResource StudioTextMuted}" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </Border>
         </Grid>
       </Grid>
 
@@ -255,7 +303,22 @@
                     <UniformGrid x:Name="RecentColorsPanel" Columns="13" Rows="1"/>
                   </StackPanel>
                   <StackPanel Spacing="5">
-                    <TextBlock Text="SWATCHES" Classes="caption"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="SWATCHES" Classes="caption" VerticalAlignment="Center"/>
+                      <Button x:Name="PaletteMenuButton" Grid.Column="1" Classes="icon-btn" Content="⋯" Width="24" Height="18" Padding="0" FontSize="12"
+                              ToolTip.Tip="Palette" AutomationProperties.Name="Palette">
+                        <Button.Flyout>
+                          <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="Add Primary Color" Click="PaletteAdd_Click"/>
+                            <Separator/>
+                            <MenuItem Header="Open Palette..." Click="PaletteOpen_Click"/>
+                            <MenuItem Header="Save Palette As..." Click="PaletteSave_Click"/>
+                            <Separator/>
+                            <MenuItem Header="Reset to Default" Click="PaletteReset_Click"/>
+                          </MenuFlyout>
+                        </Button.Flyout>
+                      </Button>
+                    </Grid>
                     <UniformGrid x:Name="PalettePanel" Columns="13"/>
                   </StackPanel>
                 </StackPanel>
@@ -282,32 +345,102 @@
               <Border x:Name="LayersFooter" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,1,0,0" Padding="6,5">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="1">
                   <Button x:Name="AddLayerBtn" Classes="icon-btn" ToolTip.Tip="Add layer (Ctrl+Shift+N)" Click="AddLayer_Click"/>
+                  <Button x:Name="AddFolderBtn" Classes="icon-btn" ToolTip.Tip="Put the selected layers into a new folder (Ctrl+G)" automation:AutomationProperties.Name="New folder" Click="NewFolder_Click"/>
                   <Button x:Name="DuplicateLayerBtn" Classes="icon-btn" ToolTip.Tip="Duplicate layer (Ctrl+Shift+D)" Click="DuplicateLayer_Click"/>
                   <Button x:Name="DeleteLayerBtn" Classes="icon-btn" ToolTip.Tip="Delete layer" Click="DeleteLayer_Click"/>
                   <Border Classes="divider-v" Height="14" Margin="4,0"/>
-                  <Button x:Name="MergeLayerBtn" Classes="icon-btn" ToolTip.Tip="Merge down (Ctrl+M)" Click="MergeLayerDown_Click"/>
+                  <Button x:Name="MergeLayerBtn" Classes="icon-btn" ToolTip.Tip="Merge with the layer below, or all that is selected (Ctrl+M)" Click="MergeLayerDown_Click"/>
                   <Button x:Name="MoveLayerUpBtn" Classes="icon-btn" ToolTip.Tip="Move layer up" Click="MoveLayerUp_Click"/>
                   <Button x:Name="MoveLayerDownBtn" Classes="icon-btn" ToolTip.Tip="Move layer down" Click="MoveLayerDown_Click"/>
                   <Border Classes="divider-v" Height="14" Margin="4,0"/>
+                  <Button x:Name="MaskLayerBtn" Classes="icon-btn" ToolTip.Tip="Add a layer mask (from the selection, if there is one)" automation:AutomationProperties.Name="Layer mask" Click="AddMask_Click"/>
                   <Button x:Name="LayerPropsBtn" Classes="icon-btn" ToolTip.Tip="Layer properties (F4)" Click="LayerProperties_Click"/>
                 </StackPanel>
               </Border>
 
-              <ListBox x:Name="LayerList" Background="Transparent" BorderThickness="0" Padding="6,2,6,6" SelectionChanged="LayerList_SelectionChanged"
-                       PointerPressed="LayerList_PointerPressed" PointerMoved="LayerList_PointerMoved" PointerReleased="LayerList_PointerReleased">
+              <!-- Blend mode and opacity of the active layer -->
+              <Grid x:Name="LayerControls" DockPanel.Dock="Top" ColumnDefinitions="*,6,0.7*,Auto,Auto" Margin="10,2,6,6">
+                <ComboBox x:Name="LayerBlendCombo" Grid.Column="0" FontSize="11.5" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          ToolTip.Tip="Blend mode. A folder that passes through lets its layers blend with everything below" automation:AutomationProperties.Name="Layer blend mode"/>
+                <controls:StudioTrackSlider x:Name="LayerOpacitySlider" Grid.Column="2" Width="NaN" Minimum="0" Maximum="100" Value="100" VerticalAlignment="Center"
+                                            ToolTip.Tip="Opacity of the selected layer or folder" automation:AutomationProperties.Name="Layer opacity"/>
+                <TextBlock x:Name="LayerOpacityText" Grid.Column="3" Text="100%" FontSize="11.5" Width="36" TextAlignment="Right" VerticalAlignment="Center"/>
+                <ToggleButton x:Name="LockTransparencyBtn" Grid.Column="4" Classes="eye-toggle" Margin="2,0,0,0" ToolTip.Tip="Lock transparency: paint only on what is already there"
+                              automation:AutomationProperties.Name="Lock transparency" Click="LockTransparency_Click"/>
+              </Grid>
+
+              <Panel>
+              <ListBox x:Name="LayerList" Background="Transparent" BorderThickness="0" Padding="6,2,6,6" SelectionMode="Multiple" SelectionChanged="LayerList_SelectionChanged">
+                <ListBox.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Properties..." InputGesture="F4" Click="LayerProperties_Click"/>
+                    <MenuItem Header="Show or Hide" Click="ToggleLayerVisibility_Click"/>
+                    <Separator/>
+                    <MenuItem Header="Duplicate" InputGesture="Ctrl+Shift+D" Click="DuplicateLayer_Click"/>
+                    <MenuItem Header="Merge Down" InputGesture="Ctrl+M" Click="MergeLayerDown_Click"/>
+                    <MenuItem Header="Delete" Click="DeleteLayer_Click"/>
+                    <Separator/>
+                    <MenuItem Header="Put in New Folder" InputGesture="Ctrl+G" Click="NewFolder_Click"/>
+                    <MenuItem Header="Ungroup Folder" InputGesture="Ctrl+Shift+G" Click="Ungroup_Click"/>
+                    <Separator/>
+                    <MenuItem Header="Clip to Layer Below" InputGesture="Ctrl+Alt+G" Click="ClipLayer_Click"/>
+                    <MenuItem Header="Add Layer Mask" Click="AddMask_Click"/>
+                    <MenuItem Header="Apply Layer Mask" Click="ApplyMask_Click"/>
+                    <MenuItem Header="Delete Layer Mask" Click="DeleteMask_Click"/>
+                    <MenuItem Header="Lock or Unlock Transparency" Click="LockTransparency_Click"/>
+                    <MenuItem Header="Turn Text into Pixels" Click="RasterizeText_Click"/>
+                    <Separator/>
+                    <MenuItem Header="Select Layer Pixels" Click="SelectLayerPixels_Click"/>
+                    <MenuItem Header="Move to Top" Click="MoveLayerTop_Click"/>
+                    <MenuItem Header="Move to Bottom" Click="MoveLayerBottom_Click"/>
+                  </ContextMenu>
+                </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="42">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" Height="{Binding RowHeight}" Opacity="{Binding RowOpacity}">
                       <Border Grid.Column="0" Classes="sel-bar"/>
-                      <Border Grid.Column="1" Classes="thumb-frame" Width="48" Height="36">
-                        <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                      <Border Grid.Column="1" Width="{Binding Indent}"/>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding IsFolder}">
+                        <ToggleButton Classes="fold" IsChecked="{Binding IsExpanded, Mode=OneWay}" Click="ToggleFolder_Click" ToolTip.Tip="Open or close the folder"
+                                      automation:AutomationProperties.Name="Open or close the folder">
+                          <Path Classes="fold-arrow" Data="M 1,1 L 4.5,4.5 L 8,1" Width="9" Height="6" RenderTransformOrigin="50%,50%"/>
+                        </ToggleButton>
+                        <Viewbox Width="18" Height="18" Margin="2,0,0,0">
+                          <Canvas Width="24" Height="24">
+                            <Path Data="M 3.5 18 V 6.5 A 1.5 1.5 0 0 1 5 5 H 9.5 L 12 8 H 19 A 1.5 1.5 0 0 1 20.5 9.5 V 18 A 1.5 1.5 0 0 1 19 19.5 H 5 A 1.5 1.5 0 0 1 3.5 18 Z"
+                                  Classes="icon-stroke" StrokeThickness="1.8" StrokeJoin="Round"/>
+                          </Canvas>
+                        </Viewbox>
+                      </StackPanel>
+                      <Viewbox Grid.Column="2" Width="13" Height="13" Margin="0,0,4,0" IsVisible="{Binding IsClipped}" ToolTip.Tip="Clipped to the layer below">
+                        <Canvas Width="24" Height="24" Background="Transparent">
+                          <Path Data="M 18 4 V 8 A 4 4 0 0 1 14 12 H 6 V 20 M 1.5 15.5 L 6 20 L 10.5 15.5" Classes="icon-stroke" StrokeThickness="2.4" StrokeLineCap="Round" StrokeJoin="Round"/>
+                        </Canvas>
+                      </Viewbox>
+                      <Border Grid.Column="3" IsVisible="{Binding IsLayer}" Classes="thumb-frame" Classes.editing="{Binding IsEditingPicture}" Width="48" Height="36" Tag="picture">
+                        <Panel>
+                          <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                          <Border IsVisible="{Binding IsText}" Background="#CC1D4ED8" CornerRadius="3" Width="13" Height="13" Margin="2"
+                                  HorizontalAlignment="Left" VerticalAlignment="Bottom" ToolTip.Tip="Text: click it with the Text tool to edit it">
+                            <TextBlock Text="T" FontSize="9" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                        </Panel>
                       </Border>
-                      <StackPanel Grid.Column="2" Margin="10,0,4,0" VerticalAlignment="Center" Spacing="2">
+                      <Border Grid.Column="4" Classes="thumb-frame" Classes.editing="{Binding IsEditingMask}" Width="36" Height="36" Margin="5,0,0,0"
+                              IsVisible="{Binding HasMask}" Tag="mask" ToolTip.Tip="Layer mask: click to paint on it, click the picture to go back">
+                        <Image Source="{Binding MaskThumbnail}" Stretch="Uniform"/>
+                      </Border>
+                      <StackPanel Grid.Column="5" Margin="10,0,4,0" VerticalAlignment="Center" Spacing="2">
                         <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource StudioTextMuted}"/>
                       </StackPanel>
-                      <ToggleButton Grid.Column="3" Classes="eye-toggle" IsChecked="{Binding IsVisible, Mode=TwoWay}"
-                                    ToolTip.Tip="Show or hide layer" VerticalAlignment="Center">
+                      <Viewbox Grid.Column="6" Width="13" Height="13" Margin="0,0,4,0" IsVisible="{Binding IsLocked}" ToolTip.Tip="Transparency is locked">
+                        <Canvas Width="24" Height="24" Background="Transparent">
+                          <Path Data="M 6 11 H 18 V 20 H 6 Z M 8.5 11 V 8 A 3.5 3.5 0 0 1 15.5 8 V 11" Classes="icon-stroke" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"/>
+                        </Canvas>
+                      </Viewbox>
+                      <ToggleButton Grid.Column="7" Classes="eye-toggle" IsChecked="{Binding IsVisible, Mode=TwoWay}"
+                                    ToolTip.Tip="Show or hide" VerticalAlignment="Center">
                         <Viewbox Width="15" Height="15">
                           <Canvas Width="24" Height="24">
                             <Path Data="M 2.5 12 C 5 7.2, 8.3 5.5, 12 5.5 C 15.7 5.5, 19 7.2, 21.5 12 C 19 16.8, 15.7 18.5, 12 18.5 C 8.3 18.5, 5 16.8, 2.5 12 Z"
@@ -320,6 +453,8 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+              <Border x:Name="LayerDropLine" Classes="drop-line" VerticalAlignment="Top" IsVisible="False" IsHitTestVisible="False"/>
+              </Panel>
             </DockPanel>
           </Border>
 

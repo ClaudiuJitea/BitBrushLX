@@ -14,8 +14,14 @@ public abstract class SelectionToolBase : ToolBase
 
     public override string Shortcut => "S";
 
+    /// <summary>The edges of the selection keep to guides.</summary>
+    protected virtual bool Snaps => true;
+
+    private PointerInput Aligned(ToolContext context, PointerInput pointer) => Snaps ? Snapped(context, pointer) : pointer;
+
     public override void Begin(ToolContext context, PointerInput pointer)
     {
+        pointer = Aligned(context, pointer);
         base.Begin(context, pointer);
         _before = context.Document.Selection.Clone();
         _mode = pointer.Button == PointerButton.Right ? SelectionCombineMode.Exclude
@@ -30,6 +36,7 @@ public abstract class SelectionToolBase : ToolBase
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
+        pointer = Aligned(context, pointer);
         base.Move(context, pointer);
         Points.Add(new Vector2((float)pointer.X, (float)pointer.Y));
         UpdatePreview(context, pointer);
@@ -39,6 +46,7 @@ public abstract class SelectionToolBase : ToolBase
     {
         if (!Active) return;
         Active = false;
+        pointer = Aligned(context, pointer);
         UpdatePreview(context, pointer);
         var before = _before ?? context.Document.Selection.Clone();
         _before = null;
@@ -49,7 +57,7 @@ public abstract class SelectionToolBase : ToolBase
             {
                 var empty = SelectionMask.EmptyFor(context.Document.Width, context.Document.Height);
                 context.Document.SetSelection(empty);
-                context.History.Push(new DelegateHistoryCommand("Deselect", () => context.Document.SetSelection(before), () => context.Document.SetSelection(empty)));
+                context.History.Push(new DelegateHistoryCommand("Deselect", () => context.Document.SetSelection(before), () => context.Document.SetSelection(empty), changesImage: false));
             }
             context.InvalidateAll();
             return;
@@ -57,7 +65,7 @@ public abstract class SelectionToolBase : ToolBase
         var combined = before.Combine(preview, _mode);
         context.Document.SetSelection(combined);
         var after = combined.Clone();
-        context.History.Push(new DelegateHistoryCommand(Name, () => context.Document.SetSelection(before), () => context.Document.SetSelection(after)));
+        context.History.Push(new DelegateHistoryCommand(Name, () => context.Document.SetSelection(before), () => context.Document.SetSelection(after), changesImage: false));
         context.InvalidateAll();
     }
 
@@ -79,19 +87,31 @@ public abstract class SelectionToolBase : ToolBase
     }
 
     /// <summary>
-    /// Shift is the only shape modifier (square / circle). Ctrl and Alt are kept for the combine mode chosen in
-    /// <see cref="Begin"/>; reading them here as well made Ctrl force a square and Alt grow the shape from its centre,
-    /// so a Union, Exclude or Intersect drag used a different shape than the one the user dragged.
+    /// The corners of the dragged box. A square (Shift), a fixed proportion and a fixed size cover whole pixels: a
+    /// square that starts in the middle of a pixel would otherwise come out one pixel wider than high.
+    /// Shift is the only shape modifier; Ctrl and Alt are kept for the combine mode chosen in <see cref="Begin"/>.
     /// </summary>
-    protected static (double X0, double Y0, double X1, double Y1) Constrain(double x0, double y0, double x1, double y1, PointerInput p)
+    protected static (double X0, double Y0, double X1, double Y1) Constrain(double x0, double y0, double x1, double y1, PointerInput p, ToolOptions options)
     {
-        if (p.Shift)
+        if (options.SelectionDrawMode == SelectionDrawMode.FixedSize)
         {
-            double size = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
-            x1 = x0 + Math.Sign(x1 - x0 == 0 ? 1 : x1 - x0) * size;
-            y1 = y0 + Math.Sign(y1 - y0 == 0 ? 1 : y1 - y0) * size;
+            // The box hangs on the pointer, so dragging places it.
+            double left = Math.Floor(x1), top = Math.Floor(y1);
+            return (left, top, left + Math.Max(1, options.SelectionFixedWidth), top + Math.Max(1, options.SelectionFixedHeight));
         }
-        return (x0, y0, x1, y1);
+        double dx = x1 - x0, dy = y1 - y0, ratio;
+        if (p.Shift) ratio = 1;
+        else if (options.SelectionDrawMode == SelectionDrawMode.FixedRatio) ratio = Math.Max(0.001, options.SelectionRatioWidth) / Math.Max(0.001, options.SelectionRatioHeight);
+        else return (x0, y0, x1, y1);
+        // A click without a drag still means "deselect".
+        if (dx == 0 && dy == 0) return (x0, y0, x0, y0);
+        double width = Math.Max(Math.Abs(dx), Math.Abs(dy) * ratio);
+        double height = Math.Max(1, Math.Round(width / ratio));
+        width = Math.Max(1, Math.Round(width));
+        // Dragging back over the start keeps the pixel it began on.
+        x0 = dx < 0 ? Math.Ceiling(x0) : Math.Floor(x0);
+        y0 = dy < 0 ? Math.Ceiling(y0) : Math.Floor(y0);
+        return (x0, y0, dx < 0 ? x0 - width : x0 + width, dy < 0 ? y0 - height : y0 + height);
     }
 }
 
@@ -105,7 +125,7 @@ public sealed class RectangleSelectTool : SelectionToolBase
 
     protected override void UpdatePreview(ToolContext context, PointerInput p)
     {
-        var (x0, y0, x1, y1) = Constrain(Start.X, Start.Y, p.X, p.Y, p);
+        var (x0, y0, x1, y1) = Constrain(Start.X, Start.Y, p.X, p.Y, p, context.Options);
         PreviewBounds = RectI.FromLtrb(
             (int)Math.Floor(Math.Min(x0, x1)),
             (int)Math.Floor(Math.Min(y0, y1)),
@@ -132,7 +152,7 @@ public sealed class EllipseSelectTool : SelectionToolBase
 
     protected override void UpdatePreview(ToolContext context, PointerInput p)
     {
-        var (x0, y0, x1, y1) = Constrain(Start.X, Start.Y, p.X, p.Y, p);
+        var (x0, y0, x1, y1) = Constrain(Start.X, Start.Y, p.X, p.Y, p, context.Options);
         _cx = (x0 + x1) / 2;
         _cy = (y0 + y1) / 2;
         _rx = Math.Abs(x1 - x0) / 2;
@@ -156,6 +176,8 @@ public sealed class EllipseSelectTool : SelectionToolBase
 
 public sealed class LassoSelectTool : SelectionToolBase
 {
+    protected override bool Snaps => false;
+
     public override string Id => "lasso-select";
     public override string Name => "Lasso Select";
     public override string HelpText => "Drag to draw the outline of a selection. Ctrl adds, Alt or right-drag subtracts, Ctrl+Alt keeps the overlap.";
@@ -200,7 +222,7 @@ public sealed class MagicWandTool : ToolBase
         var combined = before.Combine(mask, mode);
         context.Document.SetSelection(combined);
         var after = combined.Clone();
-        context.History.Push(new DelegateHistoryCommand(Name, () => context.Document.SetSelection(before), () => context.Document.SetSelection(after)));
+        context.History.Push(new DelegateHistoryCommand(Name, () => context.Document.SetSelection(before), () => context.Document.SetSelection(after), changesImage: false));
         context.InvalidateAll();
     }
 
@@ -277,7 +299,7 @@ public sealed class MoveSelectionTool : ToolBase
         }
         var before = _original;
         var after = context.Document.Selection.Clone();
-        context.History.Push(new DelegateHistoryCommand(Name, () => context.Document.SetSelection(before), () => context.Document.SetSelection(after)));
+        context.History.Push(new DelegateHistoryCommand(Name, () => context.Document.SetSelection(before), () => context.Document.SetSelection(after), changesImage: false));
         _original = null;
         _moved = false;
     }

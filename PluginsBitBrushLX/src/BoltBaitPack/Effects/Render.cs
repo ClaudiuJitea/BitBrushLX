@@ -1,7 +1,9 @@
+using System.Globalization;
 using BitBrush.Core;
 using BitBrush.Imaging;
 using PluginsBitBrushLX.BoltBaitPack.Support;
 using PluginsBitBrushLX.Shared;
+using SkiaSharp;
 
 namespace PluginsBitBrushLX.BoltBaitPack.Effects;
 
@@ -100,26 +102,31 @@ public sealed class ComplementaryColorsEffect : BoltEffect
         var comp1 = PdnColor.FromHsv((hsv.Hue + 180) % 360, hsv.Saturation, hsv.Value);
         var comp2 = PdnColor.FromHsv((hsv.Hue + 150) % 360, hsv.Saturation, hsv.Value);
         var comp3 = PdnColor.FromHsv((hsv.Hue + 210) % 360, hsv.Saturation, hsv.Value);
-        bool big = r.Config.GetBool("Swatches");
-        int x = roi.X + 5, y = roi.Y + 5;
-        if (big)
+        int size = r.Config.GetBool("Swatches") ? 130 : 66, gap = 10;
+        var colors = new[] { primary, comp1, comp2, comp3 };
+        int left = roi.X + gap, top = roi.Y + gap;
+        SkiaText.Draw(r.Destination, roi, canvas =>
         {
-            Raster.FillRect(r.Destination, new RectI(x, y, 50, 50), primary);
-            Raster.FillRect(r.Destination, new RectI(x + 95, y, 50, 50), comp1);
-            Raster.FillRect(r.Destination, new RectI(x + 195, y, 50, 50), comp2);
-            Raster.FillRect(r.Destination, new RectI(x + 255, y, 50, 50), comp3);
-        }
-        else
-        {
-            var colors = new[] { primary, comp1, comp2, comp3 };
+            using var text = SkiaText.Paint(SkiaText.DefaultFamily, 12, true, false, ColorBgra.Black);
+            float line = SkiaText.LineHeight(text);
+            using var card = new SKPaint { Color = SKColors.White, IsAntialias = true };
+            using var fill = new SKPaint { IsAntialias = true };
+            using var edge = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, Color = new SKColor(0, 0, 0, 90) };
+            // On a card of its own, the reference is readable on any picture.
+            canvas.DrawRoundRect(SKRect.Create(left - 4, top - 4, 4 * size + 3 * gap + 8, size + 2 * line + 12), 6, 6, card);
+            canvas.DrawRoundRect(SKRect.Create(left - 4, top - 4, 4 * size + 3 * gap + 8, size + 2 * line + 12), 6, 6, edge);
+            SkiaText.DrawTop(canvas, "Primary", left, top, text);
+            SkiaText.DrawTop(canvas, "Complementary", left + size + gap, top, text);
             for (int i = 0; i < colors.Length; i++)
             {
-                Raster.FillRect(r.Destination, new RectI(x + i * 70, y + 20, 60, 60), colors[i]);
-                Raster.DrawRect(r.Destination, new RectI(x + i * 70, y + 20, 60, 60), ColorBgra.Black, 1);
+                float x = left + i * (size + gap);
+                fill.Color = SkiaText.ToSk(colors[i]);
+                var swatch = SKRect.Create(x, top + line + 2, size, size);
+                canvas.DrawRect(swatch, fill);
+                canvas.DrawRect(swatch, edge);
+                SkiaText.DrawTopCentered(canvas, $"#{colors[i].R:X2}{colors[i].G:X2}{colors[i].B:X2}", x + size / 2f, swatch.Bottom + 2, text);
             }
-            Raster.DrawText(r.Destination, "PRIMARY", x, y, 1, ColorBgra.Black);
-            Raster.DrawText(r.Destination, "COMPLEMENTARY", x, y + 90, 1, ColorBgra.Black);
-        }
+        });
         r.Progress?.Report(1);
     }
 }
@@ -239,6 +246,8 @@ public sealed class DimensionsEffect : BoltEffect
         Add(EffectProperty.Int("ArrowSize", "Arrow size", 3, 1, 100));
         Add(EffectProperty.PaletteColorProperty("Color", "Colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.Text("Label", "Label", ""));
+        Add(SkiaText.FontProperty());
+        Add(EffectProperty.Int("FontSize", "Font size", 16, 8, 200));
         Add(EffectProperty.Bool("RotateText", "Rotate text", true));
         Add(EffectProperty.Bool("ExtensionLines", "Extension lines", true));
     }
@@ -271,45 +280,42 @@ public sealed class DimensionsEffect : BoltEffect
         }
         string label = r.Config.GetString("Label");
         if (label.Length == 0) label = $"{Math.Round(len)} px";
-        DrawLabel(r.Destination, label, x1, y1, x2, y2, Math.Max(2, (arrow + 1) / 2), color, r.Config.GetBool("RotateText"));
+        DrawLabel(r, label, x1, y1, x2, y2, Math.Max(1, arrow / 2), color);
         r.Progress?.Report(1);
     }
 
     /// <summary>
-    /// Draws the label centred just above the middle of the dimension line, with a one-dot halo in a colour that
-    /// contrasts with the label so it stays readable over the line and the picture. With <paramref name="rotate"/>
-    /// the label runs along the line, turned so it never reads upside down.
+    /// Draws the label centred just above the middle of the dimension line, with a halo in a colour that contrasts
+    /// with the label so it stays readable over the line and the picture. A rotated label runs along the line, turned
+    /// so it never reads upside down.
     /// </summary>
-    private static void DrawLabel(Surface dst, string label, int x1, int y1, int x2, int y2, int scale, ColorBgra color, bool rotate)
+    private static void DrawLabel(EffectRenderRequest r, string label, int x1, int y1, int x2, int y2, int lineWidth, ColorBgra color)
     {
         int luma = (color.R * 299 + color.G * 587 + color.B * 114) / 1000;
-        var halo = luma < 128 ? ColorBgra.White : ColorBgra.Black;
-        int pad = scale;
-        int tw = Font5x7.Measure(label, scale) + 2 * pad, th = Font5x7.LineHeight(scale) + 2 * pad;
-        using var text = new Surface(tw, th);
-        Raster.DrawText(text, label, pad, pad, scale, color, 1, halo);
-
-        double angle = rotate ? Math.Atan2(y2 - y1, x2 - x1) : 0;
+        double angle = r.Config.GetBool("RotateText") ? Math.Atan2(y2 - y1, x2 - x1) : 0;
         if (angle > Math.PI / 2) angle -= Math.PI;
         else if (angle < -Math.PI / 2) angle += Math.PI;
-        double cos = Math.Cos(angle), sin = Math.Sin(angle);
-        // The label's centre sits half its height (plus a gap) off the line, on the "up" side of the text.
-        double off = th / 2.0 + scale;
-        double cx = (x1 + x2) / 2.0 + sin * off, cy = (y1 + y2) / 2.0 - cos * off;
-        double hw = tw / 2.0, hh = th / 2.0;
-        double ex = Math.Abs(cos) * hw + Math.Abs(sin) * hh, ey = Math.Abs(sin) * hw + Math.Abs(cos) * hh;
-        int minX = Math.Max(0, (int)Math.Floor(cx - ex)), maxX = Math.Min(dst.Width - 1, (int)Math.Ceiling(cx + ex));
-        int minY = Math.Max(0, (int)Math.Floor(cy - ey)), maxY = Math.Min(dst.Height - 1, (int)Math.Ceiling(cy + ey));
-        for (int y = minY; y <= maxY; y++)
-            for (int x = minX; x <= maxX; x++)
+        SkiaText.Draw(r.Destination, Roi(r), canvas =>
+        {
+            using var font = SkiaText.Paint(SkiaText.Family(r.Config), r.Config.GetInt("FontSize"), false, false, color);
+            using var halo = new SKPaint
             {
-                double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-                double u = dx * cos + dy * sin + hw - 0.5, v = -dx * sin + dy * cos + hh - 0.5;
-                if (u < -0.5 || v < -0.5 || u > tw - 0.5 || v > th - 0.5) continue;
-                var c = angle == 0 ? text[Math.Clamp((int)Math.Round(u), 0, tw - 1), Math.Clamp((int)Math.Round(v), 0, th - 1)]
-                                   : Compat.GetBilinearSample(text, (float)u, (float)v);
-                if (c.A != 0) dst[x, y] = Compat.BlendOp(Compat.BlendMode.Normal, dst[x, y], c);
-            }
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeJoin = SKStrokeJoin.Round,
+                StrokeWidth = Math.Max(2, font.TextSize / 6),
+                Color = luma < 128 ? SKColors.White : SKColors.Black,
+            };
+            using var letters = new SKPath();
+            var pictures = new List<Action<SKCanvas>>();
+            float height = SkiaText.LineHeight(font), width = SkiaText.Measure(font, label);
+            SkiaText.AddTop(letters, pictures, label, -width / 2, -height - lineWidth / 2f - font.TextSize * 0.15f, font);
+            canvas.Translate((x1 + x2) / 2f, (y1 + y2) / 2f);
+            canvas.RotateRadians((float)angle);
+            canvas.DrawPath(letters, halo);
+            canvas.DrawPath(letters, font);
+            foreach (var picture in pictures) picture(canvas);
+        });
     }
 }
 
@@ -548,13 +554,14 @@ public sealed class CalendarEffect : BoltEffect
     {
         Add(EffectProperty.Int("Month", "Month", DateTime.Now.Month, 1, 12));
         Add(EffectProperty.Int("Year", "Year", DateTime.Now.Year, 1900, 2100));
+        Add(SkiaText.FontProperty());
         Add(EffectProperty.Int("FontSize", "Font size", 16, 8, 72));
         Add(EffectProperty.Int("LineWidth", "Line width", 1, 1, 10));
         Add(EffectProperty.Bool("Surrounding", "Show surrounding days", true));
         Add(EffectProperty.Bool("ShortLabels", "Short weekday labels", false));
         Add(EffectProperty.Bool("HorizontalLines", "Horizontal lines", true));
         Add(EffectProperty.Bool("VerticalLines", "Vertical lines", true));
-        Add(EffectProperty.Bool("MondayFirst", "Monday starts the week", false));
+        Add(EffectProperty.Bool("MondayFirst", "Monday starts the week", CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek == DayOfWeek.Monday));
         Add(EffectProperty.Bool("RedWeekends", "Red weekends", true));
         Add(EffectProperty.Bool("AlignLeft", "Align left", false));
         Add(EffectProperty.Bool("MaintainBackground", "Maintain background", true));
@@ -572,76 +579,77 @@ public sealed class CalendarEffect : BoltEffect
         if (r.Config.GetBool("MaintainBackground")) Copy(r); else r.Destination.Fill(roi, ColorBgra.White);
         int month = Math.Clamp(r.Config.GetInt("Month"), 1, 12);
         int year = Math.Clamp(r.Config.GetInt("Year"), 1900, 2100);
-        int fontSize = r.Config.GetInt("FontSize");
-        // A 5×7 dot glyph at scale s is 7·s pixels tall, about the cap height of an 8·s pixel font.
-        int scale = Math.Max(1, (int)Math.Round(fontSize / 8.0));
         int lineWidth = r.Config.GetInt("LineWidth");
         bool monday = r.Config.GetBool("MondayFirst");
         bool red = r.Config.GetBool("RedWeekends");
-        bool horiz = r.Config.GetBool("HorizontalLines"), vert = r.Config.GetBool("VerticalLines");
-        bool shortLabels = r.Config.GetBool("ShortLabels");
-        bool surrounding = r.Config.GetBool("Surrounding");
         bool alignLeft = r.Config.GetBool("AlignLeft");
-        int specialSize = Math.Max(1, (int)Math.Round(r.Config.GetInt("SpecialFontSize") / 8.0));
-        var black = ColorBgra.Black; var redColor = new ColorBgra(0, 0, 200, 255);
+        var black = ColorBgra.Black;
+        var redColor = ColorBgra.FromArgb(255, 200, 0, 0);
+        var gray = ColorBgra.FromArgb(255, 150, 150, 150);
+        // Month and weekday names in the user's language, as the other calendars on their desk.
+        var culture = CultureInfo.CurrentCulture;
+        var names = r.Config.GetBool("ShortLabels") ? culture.DateTimeFormat.ShortestDayNames : culture.DateTimeFormat.AbbreviatedDayNames;
+        var first = new DateTime(year, month, 1);
+        int firstColumn = monday ? 1 : 0;
+        int offset = ((int)first.DayOfWeek - firstColumn + 7) % 7;
+        int daysInMonth = DateTime.DaysInMonth(year, month);
+        var special = ParseSpecial(r.Config.GetString("SpecialDates"));
         // Eight rows: the title, the weekday names, then six weeks.
-        int cellW = roi.Width / 7, cellH = Math.Max(Font5x7.LineHeight(scale) + 4, roi.Height / 8);
-        string title = new DateTime(year, month, 1).ToString("MMMM yyyy").ToUpperInvariant();
-        Raster.DrawText(r.Destination, title, roi.X + roi.Width / 2.0, roi.Y + Math.Max(2, (cellH - Font5x7.LineHeight(scale + 1)) / 2), scale + 1, black, centered: true);
-        string[] days = shortLabels
-            ? (monday ? new[] { "M", "T", "W", "T", "F", "S", "S" } : new[] { "S", "M", "T", "W", "T", "F", "S" })
-            : (monday ? new[] { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" } : new[] { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" });
-        for (int i = 0; i < 7; i++)
+        float cellW = roi.Width / 7f, cellH = roi.Height / 8f;
+
+        SkiaText.Draw(r.Destination, roi, canvas =>
         {
-            int cx = alignLeft ? roi.X + i * cellW + 2 : roi.X + i * cellW + cellW / 2;
-            bool weekendColumn = monday ? i >= 5 : i == 0 || i == 6;
-            Raster.DrawText(r.Destination, days[i], cx, roi.Y + cellH + (cellH - Font5x7.LineHeight(scale)) / 2, scale, red && weekendColumn ? redColor : black, centered: !alignLeft);
-        }
-        if (horiz)
-            for (int i = 0; i <= 8; i++) Raster.FillRect(r.Destination, new RectI(roi.X, roi.Y + i * cellH, roi.Width, lineWidth), black);
-        if (vert)
+            string family = SkiaText.Family(r.Config);
+            using var day = SkiaText.Paint(family, r.Config.GetInt("FontSize"), false, false, black);
+            using var header = SkiaText.Paint(family, r.Config.GetInt("FontSize"), true, false, black);
+            using var title = SkiaText.Paint(family, r.Config.GetInt("FontSize") * 1.5, true, false, black);
+            using var note = SkiaText.Paint(family, r.Config.GetInt("SpecialFontSize"), false, false, black);
+            // Text that would not fit its cell gets smaller instead of running into the next one.
+            string titleText = culture.TextInfo.ToTitleCase(first.ToString("MMMM yyyy", culture));
+            var headers = names.Select(n => culture.TextInfo.ToTitleCase(n)).ToArray();
+            SkiaText.ShrinkToFit(title, new[] { titleText }, roi.Width * 0.95f);
+            SkiaText.ShrinkToFit(header, headers, cellW * 0.9f);
+            SkiaText.ShrinkToFit(day, new[] { "28" }, cellW * 0.8f);
+            foreach (var paint in new[] { title, header, day })
+                paint.TextSize = Math.Max(1, Math.Min(paint.TextSize, paint.TextSize * cellH * 0.95f / SkiaText.LineHeight(paint)));
+
+            float pad = Math.Max(2, lineWidth) + day.TextSize * 0.25f;
+            void Cell(int column, float top, string text, SKPaint paint, ColorBgra color)
+            {
+                paint.Color = SkiaText.ToSk(color);
+                float left = roi.X + column * cellW;
+                if (alignLeft) SkiaText.DrawTop(canvas, text, left + pad, top, paint);
+                else SkiaText.DrawTopCentered(canvas, text, left + cellW / 2, top, paint);
+            }
+            ColorBgra Tint(int column) => red && (column + firstColumn) % 7 is 0 or 6 ? redColor : black;
+
+            SkiaText.DrawTopCentered(canvas, titleText, roi.X + roi.Width / 2f, roi.Y + (cellH - SkiaText.LineHeight(title)) / 2, title);
+            for (int i = 0; i < 7; i++)
+                Cell(i, roi.Y + cellH + (cellH - SkiaText.LineHeight(header)) / 2, headers[(i + firstColumn) % 7], header, Tint(i));
+            for (int i = 0; i < 42; i++)
+            {
+                var date = first.AddDays(i - offset);
+                bool inside = date.Month == month;
+                if (!inside && !r.Config.GetBool("Surrounding")) continue;
+                float top = roi.Y + (i / 7 + 2) * cellH + Math.Max(lineWidth, cellH * 0.06f);
+                var color = inside ? Tint(i % 7) : gray;
+                Cell(i % 7, top, date.Day.ToString(CultureInfo.InvariantCulture), day, color);
+                if (inside && special.TryGetValue(date, out var label))
+                    Cell(i % 7, top + SkiaText.LineHeight(day), SkiaText.Ellipsize(note, label, cellW - (alignLeft ? pad * 1.5f : 4)), note, color);
+            }
+        });
+
+        int X(int column) => Math.Min(roi.Right - lineWidth, roi.X + (int)Math.Round(column * cellW));
+        int Y(int row) => Math.Min(roi.Bottom - lineWidth, roi.Y + (int)Math.Round(row * cellH));
+        if (r.Config.GetBool("HorizontalLines"))
+            for (int i = 0; i <= 8; i++) Raster.FillRect(r.Destination, new RectI(roi.X, Y(i), roi.Width, lineWidth), black);
+        if (r.Config.GetBool("VerticalLines"))
             for (int i = 0; i <= 7; i++)
             {
                 // The outer frame spans the title row too; the column dividers start below it.
-                int y0 = i == 0 || i == 7 ? roi.Y : roi.Y + cellH;
-                Raster.FillRect(r.Destination, new RectI(roi.X + i * cellW, y0, lineWidth, roi.Y + cellH * 8 - y0), black);
+                int top = i is 0 or 7 ? roi.Y : Y(1);
+                Raster.FillRect(r.Destination, new RectI(X(i), top, lineWidth, roi.Bottom - top), black);
             }
-        var first = new DateTime(year, month, 1);
-        int offset = monday ? ((int)first.DayOfWeek + 6) % 7 : (int)first.DayOfWeek;
-        int daysInMonth = DateTime.DaysInMonth(year, month);
-        var special = ParseSpecial(r.Config.GetString("SpecialDates"));
-        if (surrounding)
-        {
-            var prev = first.AddDays(-1);
-            for (int i = offset - 1; i >= 0; i--)
-            {
-                int cx = alignLeft ? roi.X + i * cellW + 2 : roi.X + i * cellW + cellW / 2;
-                Raster.DrawText(r.Destination, prev.Day.ToString(), cx, roi.Y + 2 * cellH + 4, scale, new ColorBgra(150, 150, 150, 255), centered: !alignLeft);
-                prev = prev.AddDays(-1);
-            }
-            var next = first.AddMonths(1);
-            int total = offset + daysInMonth;
-            for (int i = total; i < 42; i++)
-            {
-                int col = i % 7, row = i / 7;
-                int cx = alignLeft ? roi.X + col * cellW + 2 : roi.X + col * cellW + cellW / 2;
-                Raster.DrawText(r.Destination, next.Day.ToString(), cx, roi.Y + (row + 2) * cellH + 4, scale, new ColorBgra(150, 150, 150, 255), centered: !alignLeft);
-                next = next.AddDays(1);
-            }
-        }
-        for (int day = 1; day <= daysInMonth; day++)
-        {
-            int idx = offset + day - 1;
-            int col = idx % 7, row = idx / 7;
-            int cx = alignLeft ? roi.X + col * cellW + 2 : roi.X + col * cellW + cellW / 2;
-            int cy = roi.Y + (row + 2) * cellH + 4;
-            bool weekend = monday ? col >= 5 : col == 0 || col == 6;
-            var c = red && weekend ? redColor : black;
-            Raster.DrawText(r.Destination, day.ToString(), cx, cy, scale, c, centered: !alignLeft);
-            var date = new DateTime(year, month, day);
-            if (special.TryGetValue(date, out var label))
-                Raster.DrawText(r.Destination, label.Length > 8 ? label[..8] : label, roi.X + col * cellW + 2, cy + Font5x7.LineHeight(scale), specialSize, c);
-        }
         r.Progress?.Report(1);
     }
 
@@ -654,8 +662,8 @@ public sealed class CalendarEffect : BoltEffect
             if (bits.Length != 2) continue;
             string when = bits[0].Trim();
             // The documented form is yyyy-MM-dd; other forms are read in the invariant culture, never the user's locale.
-            if (DateTime.TryParseExact(when, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
-                || DateTime.TryParse(when, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d))
+            if (DateTime.TryParseExact(when, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                || DateTime.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
                 result[d.Date] = bits[1].Trim();
         }
         return result;
@@ -664,12 +672,17 @@ public sealed class CalendarEffect : BoltEffect
 
 public sealed class MemeMakerEffect : BoltEffect
 {
+    // Narrow, heavy faces in the style of memes; without one of them, the default font in bold.
+    private static readonly string[] PosterFonts = { "Impact", "Anton", "League Gothic", "Bebas Neue", "Oswald" };
+
     public MemeMakerEffect()
     {
         Add(EffectProperty.Text("TopText", "Top text", "ENTER TOP TEXT HERE"));
         Add(EffectProperty.Int("TopSize", "Top size", 36, 10, 255));
         Add(EffectProperty.Text("BottomText", "Bottom text", "ENTER BOTTOM TEXT HERE"));
         Add(EffectProperty.Int("BottomSize", "Bottom size", 36, 10, 255));
+        Add(SkiaText.FontProperty(PosterFonts));
+        Add(EffectProperty.Bool("Bold", "Bold", !SkiaText.Families.Any(f => PosterFonts.Contains(f, StringComparer.OrdinalIgnoreCase))));
         Add(EffectProperty.Bool("AllCaps", "All caps", true));
         Add(EffectProperty.Bool("Centered", "Centered", true));
         Add(EffectProperty.Color("TextColor", "Text colour", ColorBgra.White).AsColorWheel());
@@ -681,7 +694,7 @@ public sealed class MemeMakerEffect : BoltEffect
     public override string Id => "pluginsbitbrushlx.boltbait.mememaker";
     public override string Name => "Meme Maker";
     public override string Category => "Photo";
-    public override string Description => "Places classic outlined top and bottom meme text on the layer.";
+    public override string Description => "Places classic outlined top and bottom meme text on the layer. Long text wraps, and shrinks if it still does not fit.";
     public override void Render(EffectRenderRequest r)
     {
         var roi = Roi(r);
@@ -693,18 +706,52 @@ public sealed class MemeMakerEffect : BoltEffect
         if (r.Config.GetBool("SwapColors")) (textColor, outlineColor) = (outlineColor, textColor);
         bool centered = r.Config.GetBool("Centered");
         bool shadow = r.Config.GetBool("Shadow");
-        int topScale = Math.Max(1, r.Config.GetInt("TopSize") / 12);
-        int bottomScale = Math.Max(1, r.Config.GetInt("BottomSize") / 12);
-        // Keep the outline (one dot all round) and the shadow (two dots down and right) inside the picture; the
-        // bottom block is lifted by its full height, so multi-line bottom text stays on the canvas.
-        if (!string.IsNullOrWhiteSpace(top))
-            Raster.DrawText(r.Destination, top, centered ? roi.X + roi.Width / 2.0 : roi.X + 4 + topScale, roi.Y + 4 + topScale, topScale, textColor, 1, outlineColor, centered, shadow, outlineColor);
-        if (!string.IsNullOrWhiteSpace(bottom))
+        SkiaText.Draw(r.Destination, roi, canvas =>
         {
-            int lines = bottom.Replace("\r", string.Empty).Split('\n').Length;
-            double below = (shadow ? 2 : 1) * bottomScale + 4;
-            Raster.DrawText(r.Destination, bottom, centered ? roi.X + roi.Width / 2.0 : roi.X + 4 + bottomScale, roi.Bottom - lines * Font5x7.LineHeight(bottomScale) - below, bottomScale, textColor, 1, outlineColor, centered, shadow, outlineColor);
-        }
+            Block(top, r.Config.GetInt("TopSize"), atBottom: false);
+            Block(bottom, r.Config.GetInt("BottomSize"), atBottom: true);
+
+            void Block(string text, int size, bool atBottom)
+            {
+                if (string.IsNullOrWhiteSpace(text)) return;
+                using var font = SkiaText.Paint(SkiaText.Family(r.Config), size, r.Config.GetBool("Bold"), false, textColor);
+                float Margin() => 4 + font.TextSize / 8;
+                float Room() => Math.Max(1, roi.Width - 2 * Margin());
+                // A word wider than the picture makes the font smaller, and so does a block taller than its half.
+                SkiaText.ShrinkToFit(font, text.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries), Room());
+                var lines = SkiaText.Wrap(font, text, Room());
+                while (font.TextSize > 6 && lines.Count * SkiaText.LineHeight(font) > roi.Height / 2f - Margin())
+                {
+                    font.TextSize *= 0.94f;
+                    lines = SkiaText.Wrap(font, text, Room());
+                }
+
+                float lineHeight = SkiaText.LineHeight(font), edge = font.TextSize / 14, margin = Margin();
+                float y = atBottom ? roi.Bottom - margin - lines.Count * lineHeight : roi.Y + margin;
+                using var letters = new SKPath();
+                var pictures = new List<Action<SKCanvas>>();
+                foreach (var line in lines)
+                {
+                    float x = centered ? roi.X + (roi.Width - SkiaText.Measure(font, line)) / 2 : roi.X + margin;
+                    SkiaText.AddTop(letters, pictures, line, x, y, font);
+                    y += lineHeight;
+                }
+                using var outline = new SKPaint { IsAntialias = true, Style = SKPaintStyle.StrokeAndFill, StrokeJoin = SKStrokeJoin.Round, StrokeWidth = 2 * edge, Color = SkiaText.ToSk(outlineColor) };
+                if (shadow)
+                {
+                    using var dark = outline.Clone();
+                    dark.Color = outline.Color.WithAlpha(140);
+                    dark.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(0.5f, edge * 0.8f));
+                    canvas.Save();
+                    canvas.Translate(edge * 1.6f, edge * 1.6f);
+                    canvas.DrawPath(letters, dark);
+                    canvas.Restore();
+                }
+                canvas.DrawPath(letters, outline);
+                canvas.DrawPath(letters, font);
+                foreach (var picture in pictures) picture(canvas);
+            }
+        });
         r.Progress?.Report(1);
     }
 }

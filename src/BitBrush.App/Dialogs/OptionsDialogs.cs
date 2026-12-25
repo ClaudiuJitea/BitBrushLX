@@ -20,8 +20,16 @@ public sealed class SaveOptionsDialog : Window
     private readonly CheckBox _lossless;
     private readonly ComboBox _bitDepth;
     private readonly TextBlock _estimated;
-    private readonly SaveOptions _options = new();
+    private readonly List<CheckBox> _iconSizes = new();
+    private readonly ComboBox _photoInfo;
+    private readonly List<PhotoInfoMode> _photoInfoModes = new();
+    private readonly ComboBox _content;
+    private readonly StudioNumberStepper _frameDelay;
+    private readonly CheckBox _sameDelay;
+    private readonly CheckBox _loop;
+    private AnimationPreview? _preview;
     private CancellationTokenSource? _estimateCts;
+    private Task _estimating = Task.CompletedTask;
 
     public SaveOptionsDialog(IFileType type, Document document)
     {
@@ -49,6 +57,36 @@ public sealed class SaveOptionsDialog : Window
             Opacity = 0.88,
         };
 
+        _photoInfoModes.Add(PhotoInfoMode.Keep);
+        if (PhotoInfo.HasLocation(document)) _photoInfoModes.Add(PhotoInfoMode.KeepWithoutLocation);
+        _photoInfoModes.Add(PhotoInfoMode.Remove);
+        _photoInfo = new ComboBox
+        {
+            ItemsSource = _photoInfoModes.Select(m => m switch
+            {
+                PhotoInfoMode.Keep => "Keep all of it",
+                PhotoInfoMode.KeepWithoutLocation => "Keep, but not the place",
+                _ => "Do not store it",
+            }).ToArray(),
+            SelectedIndex = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+
+        // An opened animation, or layers with a time of their own, are frames; other layers are more likely one picture.
+        var plan = LayerPlan.Of(document);
+        var delays = Enumerable.Range(0, plan.Count).Select(plan.FrameDelay).ToList();
+        bool frames = delays.Count(d => d > 0) > 1;
+        _content = new ComboBox
+        {
+            ItemsSource = new[] { "One picture of all layers", $"Animation of {plan.Count} frames" },
+            SelectedIndex = frames ? 1 : 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        _frameDelay = Dlg.Stepper(frames ? delays.First(d => d > 0) : 100, 20, 60000, 10);
+        ToolTip.SetTip(_frameDelay, "How long a frame is shown. Browsers slow down anything faster than 20 ms");
+        _sameDelay = new CheckBox { Content = "Use this time for every frame", IsChecked = !frames, FontSize = 12, IsVisible = frames };
+        _loop = new CheckBox { Content = "Repeat forever", IsChecked = true, FontSize = 12 };
+
         var sections = new StackPanel { Spacing = 12 };
 
         var headerCard = Dlg.Card(
@@ -57,7 +95,9 @@ public sealed class SaveOptionsDialog : Window
             {
                 Text = type.Id == "bblx"
                     ? "Layers, blend modes, opacity, selection metadata and document resolution are preserved."
-                    : "Saving to this format flattens all visible layers into a single image.",
+                    : type.Id == "gif"
+                        ? "At most 256 colors per picture. Every visible layer can become a frame of an animation, from the bottom layer to the top one."
+                        : "Saving to this format flattens all visible layers into a single image.",
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 11.5,
                 Opacity = 0.72,
@@ -70,13 +110,66 @@ public sealed class SaveOptionsDialog : Window
             optionRows.Add(qualityRow);
             if (type.Id == "webp") optionRows.Add(_lossless);
         }
-        if (type.Id is "png" or "bmp" or "tga" or "tiff" or "dds" or "ico")
+        if (type.Id == "ico")
+        {
+            var suggested = IcoFileType.SuggestSizes(document.Width, document.Height);
+            var sizes = new WrapPanel();
+            foreach (int size in IcoFileType.StandardSizes.Union(suggested).OrderBy(s => s))
+            {
+                var check = new CheckBox { Content = $"{size} px", Tag = size, IsChecked = suggested.Contains(size), FontSize = 12, Width = 96 };
+                check.IsCheckedChanged += (_, _) => ScheduleEstimate();
+                _iconSizes.Add(check);
+                sizes.Children.Add(check);
+            }
+            optionRows.Add(new TextBlock
+            {
+                Text = "The file holds the picture in each of these sizes; the desktop picks the one it needs. A picture that is not square is centered.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11.5,
+                Opacity = 0.72,
+            });
+            optionRows.Add(sizes);
+        }
+        if (type.Id is "png" or "bmp" or "tga" or "tiff" or "dds")
         {
             optionRows.Add(Dlg.FormRow("Bit depth", _bitDepth, 110));
         }
         if (optionRows.Count > 0)
         {
-            sections.Children.Add(Dlg.Section("Encoding", optionRows.ToArray()));
+            sections.Children.Add(Dlg.Section(type.Id == "ico" ? "Sizes" : "Encoding", optionRows.ToArray()));
+        }
+
+        if (type.Id is "jpeg" or "png" or "webp" && PhotoInfo.Has(document))
+        {
+            sections.Children.Add(Dlg.Section("Photo information",
+                Dlg.FormRow("Stored details", _photoInfo, 110),
+                new TextBlock
+                {
+                    Text = _photoInfoModes.Contains(PhotoInfoMode.KeepWithoutLocation)
+                        ? "The date, the camera and the place where the photo was taken. Leave out the place before you share it with strangers."
+                        : "The date, the camera and its settings, as they came with the photo.",
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 11.5,
+                    Opacity = 0.72,
+                }));
+        }
+        if (type.Id == "gif" && plan.Count > 1)
+        {
+            _preview = new AnimationPreview(plan, document.Width, document.Height);
+            var timing = new StackPanel { Spacing = 8, Children = { Dlg.FormRow("Frame time (ms)", _frameDelay, 110), _sameDelay, _loop, _preview } };
+            void ShowTiming()
+            {
+                bool animate = _content.SelectedIndex == 1;
+                timing.IsVisible = animate;
+                _preview.Play(animate ? Options : null);
+            }
+            _content.SelectionChanged += (_, _) => { ShowTiming(); ScheduleEstimate(); };
+            // Times do not change the size of the file.
+            _frameDelay.ValueChanged += _ => ShowTiming();
+            _sameDelay.IsCheckedChanged += (_, _) => ShowTiming();
+            _loop.IsCheckedChanged += (_, _) => ShowTiming();
+            ShowTiming();
+            sections.Children.Add(Dlg.Section("Content", Dlg.FormRow("Save as", _content, 110), timing));
         }
 
         sections.Children.Add(Dlg.Card(_estimated));
@@ -88,20 +181,28 @@ public sealed class SaveOptionsDialog : Window
         _quality.ValueChanged += _ => ScheduleEstimate();
         _lossless.IsCheckedChanged += (_, _) => ScheduleEstimate();
         _bitDepth.SelectionChanged += (_, _) => ScheduleEstimate();
-        Closed += (_, _) => _estimateCts?.Cancel();
+        _photoInfo.SelectionChanged += (_, _) => ScheduleEstimate();
+        Closed += (_, _) =>
+        {
+            _estimateCts?.Cancel();
+            _preview?.Stop();
+        };
         ScheduleEstimate();
     }
 
-    public SaveOptions Options
+    /// <summary>What is chosen at the moment, as an object of its own that later changes do not touch.</summary>
+    public SaveOptions Options => new()
     {
-        get
-        {
-            _options.Quality = (int)Math.Round(_quality.Value);
-            _options.Lossless = _lossless.IsChecked == true;
-            _options.BitDepth = _bitDepth.SelectedIndex == 0 ? SaveBitDepth.TwentyFour : SaveBitDepth.ThirtyTwo;
-            return _options;
-        }
-    }
+        Quality = (int)Math.Round(_quality.Value),
+        Lossless = _lossless.IsChecked == true,
+        IconSizes = _iconSizes.Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToList(),
+        BitDepth = _bitDepth.SelectedIndex == 0 ? SaveBitDepth.TwentyFour : SaveBitDepth.ThirtyTwo,
+        PhotoInfo = _photoInfoModes[Math.Max(0, _photoInfo.SelectedIndex)],
+        Animate = _type.Id == "gif" && _content.SelectedIndex == 1,
+        FrameDelay = (int)Math.Round(_frameDelay.Value),
+        SameDelay = _sameDelay.IsChecked == true,
+        Loop = _loop.IsChecked == true,
+    };
 
     private async void ScheduleEstimate()
     {
@@ -110,23 +211,20 @@ public sealed class SaveOptionsDialog : Window
         _estimateCts = cts;
         _estimated.Text = "Estimated size: computing…";
         await Task.Delay(220, cts.Token).ContinueWith(_ => { });
+        // A file that is being written cannot be stopped half way. Several at once would only use up the memory.
+        while (!_estimating.IsCompleted) await _estimating.ContinueWith(_ => { });
         if (cts.IsCancellationRequested) return;
-        var opts = Options;
-        var snapshot = new SaveOptions
-        {
-            Quality = opts.Quality,
-            Lossless = opts.Lossless,
-            BitDepth = opts.BitDepth,
-            FormatSpecific = opts.FormatSpecific,
-        };
+        var chosen = Options;
         try
         {
-            var size = await Task.Run(() =>
+            var writing = Task.Run(() =>
             {
                 using var ms = new MemoryStream();
-                _type.Write(ms, _document, snapshot);
+                _type.Write(ms, _document, chosen);
                 return ms.Length;
             }, cts.Token);
+            _estimating = writing;
+            var size = await writing;
             if (!cts.IsCancellationRequested)
                 _estimated.Text = $"Estimated size: {size / 1024.0:0.0} KiB ({size:N0} bytes)";
         }
@@ -135,6 +233,91 @@ public sealed class SaveOptionsDialog : Window
         {
             _estimated.Text = $"Estimated size: unavailable ({ex.Message})";
         }
+    }
+}
+
+/// <summary>Plays the layers of an image as it would be saved, small.</summary>
+internal sealed class AnimationPreview : Border
+{
+    private const int Size = 200;
+    private readonly Image _image = new() { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
+    private readonly IReadOnlyList<int> _delays;
+    private readonly DispatcherTimer _timer = new();
+    private readonly List<Bitmap> _frames = new();
+    private readonly CancellationTokenSource _closed = new();
+    private SaveOptions? _options;
+    private int _frame;
+
+    public AnimationPreview(LayerPlan plan, int width, int height)
+    {
+        Height = 150;
+        HorizontalAlignment = HorizontalAlignment.Center;
+        Child = _image;
+        _delays = Enumerable.Range(0, plan.Count).Select(plan.FrameDelay).ToList();
+        _timer.Tick += (_, _) => Next();
+        Render(plan, width, height);
+    }
+
+    public Bitmap? Current => _image.Source as Bitmap;
+
+    /// <summary>Start again with these options; null shows nothing.</summary>
+    public void Play(SaveOptions? options)
+    {
+        _options = options;
+        _frame = 0;
+        ShowFrame();
+    }
+
+    public void Stop()
+    {
+        _closed.Cancel();
+        _timer.Stop();
+    }
+
+    private async void Render(LayerPlan plan, int width, int height)
+    {
+        try
+        {
+            for (int i = 0; i < plan.Count; i++)
+            {
+                int index = i;
+                using var small = await Task.Run(() =>
+                {
+                    var picture = plan.RenderFrame(index, width, height);
+                    double scale = Size / (double)Math.Max(picture.Width, picture.Height);
+                    if (scale >= 1) return picture;
+                    using (picture)
+                        return Resampler.Resample(picture, Math.Max(1, (int)(picture.Width * scale)), Math.Max(1, (int)(picture.Height * scale)), ResamplingAlgorithm.SuperSampling);
+                }, _closed.Token);
+                if (_closed.IsCancellationRequested) return;
+                _frames.Add(BitmapHelper.ToThumbnail(small, Size));
+                if (_frames.Count == 1) ShowFrame();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The window is closed.
+        }
+    }
+
+    private void ShowFrame()
+    {
+        _timer.Stop();
+        if (_options is not { } options || _frames.Count == 0 || _closed.IsCancellationRequested) return;
+        _frame = Math.Min(_frame, _frames.Count - 1);
+        _image.Source = _frames[_frame];
+        int delay = options.SameDelay || _delays[_frame] <= 0 ? options.FrameDelay : _delays[_frame];
+        _timer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, delay));
+        _timer.Start();
+    }
+
+    private void Next()
+    {
+        // While frames are still being prepared, those that are ready are repeated.
+        bool last = _frame + 1 >= _frames.Count;
+        if (last && _frames.Count == _delays.Count && _options is { Loop: false }) { _timer.Stop(); return; }
+        _frame = last ? 0 : _frame + 1;
+        ShowFrame();
     }
 }
 
@@ -205,8 +388,8 @@ public sealed class SettingsDialog : Window
         };
         _resampling = new ComboBox
         {
-            ItemsSource = new[] { "Nearest Neighbor", "Bilinear", "Bicubic", "Lanczos", "Supersampling", "Adaptive (High Quality)" },
-            SelectedItem = SettingsMapper.ResamplingLabel(SettingsMapper.ParseResampling(settings.DefaultResampling)),
+            ItemsSource = SettingsMapper.ResamplingChoices.Select(c => c.Label).ToArray(),
+            SelectedIndex = SettingsMapper.ResamplingIndex(SettingsMapper.ParseResampling(settings.DefaultResampling)),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
 
@@ -371,7 +554,7 @@ public sealed class EffectDialog : Window
                 {
                     Name = l.Name,
                     Surface = l.Surface,
-                    Visible = l.Visible,
+                    Visible = l.IsShown,
                     Opacity = l.Opacity,
                     BlendMode = l.BlendMode,
                 })

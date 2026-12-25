@@ -1,114 +1,280 @@
+using System.Globalization;
 using BitBrush.Core;
 using BitBrush.Imaging;
-using PluginsBitBrushLX.BoltBaitPack.Support;
 using PluginsBitBrushLX.Shared;
+using SkiaSharp;
 
 namespace PluginsBitBrushLX.BoltBaitPack.Effects;
 
 public sealed class ChartGraphEffect : BoltEffect
 {
+    private const int VerticalBars = 0, HorizontalBars = 1, Line = 2;
+
     public ChartGraphEffect()
     {
         Add(EffectProperty.Enum("Type", "Chart type", 0, "Vertical bars", "Horizontal bars", "Line", "Pie"));
-        Add(EffectProperty.Text("Title", "Title", "CHART"));
+        Add(EffectProperty.Text("Title", "Title", "Chart"));
         Add(EffectProperty.Text("Data", "Data (label:value; ...)", "Apples:40; Pears:25; Plums:18; Grapes:32"));
         Add(EffectProperty.PaletteColorProperty("Color1", "Bar colour", PaletteColor.Primary).AsColorWheel());
         Add(EffectProperty.PaletteColorProperty("Color2", "Accent colour", PaletteColor.Secondary).AsColorWheel());
-        Add(EffectProperty.Bool("MaintainBackground", "Maintain background", false));
+        Add(EffectProperty.Color("TextColor", "Text and axis colour", ColorBgra.Black).AsColorWheel());
+        Add(SkiaText.FontProperty());
         Add(EffectProperty.Int("FontSize", "Font size", 14, 8, 72));
+        Add(EffectProperty.Bool("ShowValues", "Show values", true));
+        Add(EffectProperty.Bool("MaintainBackground", "Maintain background", false));
     }
 
     public override string Id => "pluginsbitbrushlx.boltbait.chart";
     public override string Name => "Chart or Graph";
     public override string Category => "Render";
     public override string Description => "Draws a bar, line or pie chart from a simple label:value list.";
+
+    private readonly record struct Item(string Label, double Value);
+
+    /// <summary>What all chart types draw with.</summary>
+    private sealed record Style(SKPaint Text, SKPaint Axis, SKPaint Grid, SKPaint Edge, SKColor First, SKColor Second, bool Values)
+    {
+        public float LineHeight => SkiaText.LineHeight(Text);
+        public SKColor Alternate(int i) => i % 2 == 0 ? First : Second;
+
+        /// <summary>One of <paramref name="count"/> colours from the first to the second, so that neighbouring pie slices always differ.</summary>
+        public SKColor Between(int i, int count)
+        {
+            float t = count <= 1 ? 0 : i / (float)(count - 1);
+            First.ToHsv(out float h0, out float s0, out float v0);
+            Second.ToHsv(out float h1, out float s1, out float v1);
+            // A gray has no hue of its own; mixing by hue the short way round keeps the colours in between vivid.
+            if (s0 < 1) h0 = h1;
+            if (s1 < 1) h1 = h0;
+            float turn = (h1 - h0 + 540) % 360 - 180;
+            return SKColor.FromHsv((h0 + turn * t + 360) % 360, s0 + (s1 - s0) * t, v0 + (v1 - v0) * t);
+        }
+
+        /// <summary>A value, readable where a line of the chart passes behind it.</summary>
+        public void DrawValue(SKCanvas canvas, string value, float centerX, float top)
+        {
+            using var letters = new SKPath();
+            SkiaText.AddTop(letters, new List<Action<SKCanvas>>(), value, centerX - SkiaText.Measure(Text, value) / 2, top, Text);
+            bool dark = Text.Color.Red * 299 + Text.Color.Green * 587 + Text.Color.Blue * 114 < 128_000;
+            using var halo = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeJoin = SKStrokeJoin.Round, StrokeWidth = Text.TextSize / 4, Color = (dark ? SKColors.White : SKColors.Black).WithAlpha(220) };
+            canvas.DrawPath(letters, halo);
+            canvas.DrawPath(letters, Text);
+        }
+    }
+
     public override void Render(EffectRenderRequest r)
     {
         var roi = Roi(r);
         if (r.Config.GetBool("MaintainBackground")) Copy(r); else r.Destination.Fill(roi, ColorBgra.White);
         var items = Parse(r.Config.GetString("Data"));
-        if (items.Count == 0) { r.Progress?.Report(1); return; }
-        int type = r.Config.GetInt("Type");
-        int scale = Math.Max(1, r.Config.GetInt("FontSize") / 10);
-        var c1 = r.Config.GetColor("Color1").WithAlpha(255);
-        var c2 = r.Config.GetColor("Color2").WithAlpha(255);
-        var black = ColorBgra.Black;
-        int top = roi.Y + 8;
-        string title = r.Config.GetString("Title");
-        if (title.Length > 0) { Raster.DrawText(r.Destination, title, roi.X + roi.Width / 2.0, top, scale + 1, black, centered: true); top += Font5x7.LineHeight(scale + 1) + 6; }
-        double max = items.Max(i => i.Value);
-        int chartBottom = roi.Bottom - 8;
-        if (type == 0)
+        if (items.Count == 0 || roi.IsEmpty) { r.Progress?.Report(1); return; }
+        int size = r.Config.GetInt("FontSize"), type = r.Config.GetInt("Type");
+        var textColor = r.Config.GetColor("TextColor").WithAlpha(255);
+        string title = r.Config.GetString("Title").Trim(), family = SkiaText.Family(r.Config);
+
+        SkiaText.Draw(r.Destination, roi, canvas =>
         {
-            int n = items.Count;
-            int gap = 6;
-            int bw = Math.Max(4, (roi.Width - 16 - gap * (n - 1)) / n);
-            for (int i = 0; i < n; i++)
+            using var text = SkiaText.Paint(family, size, false, false, textColor);
+            using var axis = Stroke(textColor, 255, Math.Max(1, size / 14f));
+            using var grid = Stroke(textColor, 45, 1);
+            // A thin edge keeps bars visible that have the colour of the background.
+            using var edge = Stroke(textColor, 130, 1);
+            var style = new Style(text, axis, grid, edge, SkiaText.ToSk(r.Config.GetColor("Color1").WithAlpha(255)),
+                SkiaText.ToSk(r.Config.GetColor("Color2").WithAlpha(255)), r.Config.GetBool("ShowValues"));
+            float margin = Math.Max(4, size * 0.75f);
+            var area = SKRect.Create(roi.X + margin, roi.Y + margin, Math.Max(1, roi.Width - 2 * margin), Math.Max(1, roi.Height - 2 * margin));
+            if (title.Length > 0)
             {
-                int h = (int)((chartBottom - top - 20) * items[i].Value / Math.Max(1, max));
-                int x = roi.X + 8 + i * (bw + gap);
-                var c = i % 2 == 0 ? c1 : c2;
-                Raster.FillRect(r.Destination, new RectI(x, chartBottom - h, bw, h), c);
-                Raster.DrawText(r.Destination, items[i].Label, x + bw / 2.0, chartBottom + 4, scale, black, centered: true);
-                Raster.DrawText(r.Destination, items[i].Value.ToString("0.#"), x + bw / 2.0, chartBottom - h - Font5x7.LineHeight(scale) - 2, scale, black, centered: true);
+                using var heading = SkiaText.Paint(family, size * 1.5, true, false, textColor);
+                SkiaText.ShrinkToFit(heading, new[] { title }, area.Width);
+                SkiaText.DrawTopCentered(canvas, title, area.MidX, area.Top, heading);
+                area.Top = Math.Min(area.Bottom - 1, area.Top + SkiaText.LineHeight(heading) + size * 0.6f);
             }
-        }
-        else if (type == 1)
-        {
-            int rowH = Math.Max(Font5x7.LineHeight(scale) + 4, (chartBottom - top) / Math.Max(1, items.Count));
-            int labelW = 70;
-            for (int i = 0; i < items.Count; i++)
-            {
-                int y = top + i * rowH;
-                int w = (int)((roi.Width - labelW - 16) * items[i].Value / Math.Max(1, max));
-                Raster.DrawText(r.Destination, items[i].Label, roi.X + 8, y, scale, black);
-                Raster.FillRect(r.Destination, new RectI(roi.X + 8 + labelW, y, w, Math.Max(6, rowH - 6)), i % 2 == 0 ? c1 : c2);
-            }
-        }
-        else if (type == 2)
-        {
-            double total = items.Sum(i => i.Value);
-            double sum = 0;
-            var pts = new List<(double X, double Y)> { (roi.X + 8, chartBottom) };
-            foreach (var item in items)
-            {
-                sum += item.Value;
-                double x = roi.X + 8 + (roi.Width - 16) * sum / Math.Max(1, total);
-                double y = chartBottom - (chartBottom - top - 12) * item.Value / Math.Max(1, max);
-                pts.Add((x, y));
-            }
-            pts.Add((roi.X + roi.Width - 8, chartBottom));
-            Raster.FillPolygon(r.Destination, pts, c1);
-            Raster.DrawLine(r.Destination, pts[0].X, pts[0].Y, pts[^1].X, pts[^1].Y, black, 1);
-        }
-        else
-        {
-            double total = items.Sum(i => i.Value);
-            double cx = roi.X + roi.Width / 2.0, cy = top + (chartBottom - top) / 2.0;
-            double radius = Math.Max(4, Math.Min(roi.Width, chartBottom - top) / 2.0 - 8);
-            double start = -90;
-            for (int i = 0; i < items.Count; i++)
-            {
-                double sweep = 360 * items[i].Value / Math.Max(1, total);
-                var c = i % 2 == 0 ? c1 : c2;
-                var pts = new List<(double X, double Y)> { (cx, cy) };
-                for (double a = start; a <= start + sweep; a += 2)
-                    pts.Add((cx + Math.Cos(a * Math.PI / 180) * radius, cy + Math.Sin(a * Math.PI / 180) * radius));
-                Raster.FillPolygon(r.Destination, pts, c);
-                start += sweep;
-            }
-        }
+            if (type == VerticalBars || type == Line) DrawUpright(canvas, area, items, style, line: type == Line);
+            else if (type == HorizontalBars) DrawRows(canvas, area, items, style);
+            else DrawPie(canvas, area, items, style);
+        });
         r.Progress?.Report(1);
     }
 
-    private static List<(string Label, double Value)> Parse(string data)
+    private static SKPaint Stroke(ColorBgra color, byte alpha, float width) => new()
     {
-        var list = new List<(string, double)>();
-        foreach (var part in data.Split(new[] { ';', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        Style = SKPaintStyle.Stroke,
+        StrokeWidth = width,
+        Color = SkiaText.ToSk(color.WithAlpha(alpha)),
+        IsAntialias = true,
+        StrokeJoin = SKStrokeJoin.Round,
+    };
+
+    private static string Number(double value) => value.ToString("#,0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>Steps of 1, 2 or 5 times a power of ten that divide 0..<paramref name="max"/> into at most <paramref name="count"/> parts.</summary>
+    private static double NiceStep(double max, int count)
+    {
+        double raw = max / Math.Max(1, count);
+        double power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        foreach (double factor in new[] { 1.0, 2.0, 5.0 })
+            if (raw <= factor * power * (1 + 1e-9)) return factor * power;
+        return 10 * power;
+    }
+
+    private static (double Step, double Top) Scale(IReadOnlyList<Item> items, float length, float perTick)
+    {
+        double max = items.Max(i => i.Value);
+        if (max <= 0) return (1, 1);
+        double step = NiceStep(max, Math.Clamp((int)(length / perTick), 1, 8));
+        return (step, Math.Ceiling(max / step - 1e-9) * step);
+    }
+
+    private static void DrawUpright(SKCanvas canvas, SKRect area, IReadOnlyList<Item> items, Style style, bool line)
+    {
+        float lh = style.LineHeight, gap = lh * 0.3f;
+        // Room for the names below, and for the value of the highest bar above.
+        var plot = new SKRect(area.Left, area.Top + (style.Values ? lh : 0), area.Right, area.Bottom - lh - gap);
+        if (plot.Height < 4) plot = area;
+        var (step, top) = Scale(items, plot.Height, lh * 2.2f);
+        int ticks = (int)Math.Round(top / step);
+        plot.Left += Enumerable.Range(0, ticks + 1).Max(i => SkiaText.Measure(style.Text, Number(i * step))) + gap * 1.5f;
+        if (plot.Width < 4) return;
+        for (int i = 0; i <= ticks; i++)
         {
-            var bits = part.Split(':', 2);
-            if (bits.Length == 2 && double.TryParse(bits[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v))
-                list.Add((bits[0].Trim(), Math.Max(0, v)));
+            float y = plot.Bottom - plot.Height * i / ticks;
+            if (i > 0) canvas.DrawLine(plot.Left, y, plot.Right, y, style.Grid);
+            SkiaText.DrawTopRight(canvas, Number(i * step), plot.Left - gap, y - lh / 2, style.Text);
+        }
+
+        float slot = plot.Width / items.Count;
+        float Middle(int i) => plot.Left + slot * (i + 0.5f);
+        float Height(int i) => (float)(plot.Height * items[i].Value / top);
+        if (line)
+        {
+            using var stroke = new SKPath();
+            for (int i = 0; i < items.Count; i++)
+                if (i == 0) stroke.MoveTo(Middle(i), plot.Bottom - Height(i)); else stroke.LineTo(Middle(i), plot.Bottom - Height(i));
+            using var below = new SKPath(stroke);
+            below.LineTo(Middle(items.Count - 1), plot.Bottom);
+            below.LineTo(Middle(0), plot.Bottom);
+            below.Close();
+            using var fill = new SKPaint { Color = style.First.WithAlpha(50), IsAntialias = true };
+            using var pen = new SKPaint { Color = style.First, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Math.Max(2, style.Text.TextSize / 6), StrokeJoin = SKStrokeJoin.Round, StrokeCap = SKStrokeCap.Round };
+            using var dot = new SKPaint { Color = style.Second, IsAntialias = true };
+            canvas.DrawPath(below, fill);
+            canvas.DrawPath(stroke, pen);
+            float radius = pen.StrokeWidth * 1.6f;
+            for (int i = 0; i < items.Count; i++)
+            {
+                canvas.DrawCircle(Middle(i), plot.Bottom - Height(i), radius, dot);
+                canvas.DrawCircle(Middle(i), plot.Bottom - Height(i), radius, style.Edge);
+            }
+        }
+        else
+        {
+            using var fill = new SKPaint { IsAntialias = true };
+            for (int i = 0; i < items.Count; i++)
+            {
+                fill.Color = style.Alternate(i);
+                var bar = SKRect.Create(Middle(i) - slot * 0.36f, plot.Bottom - Height(i), slot * 0.72f, Height(i));
+                canvas.DrawRect(bar, fill);
+                canvas.DrawRect(bar, style.Edge);
+            }
+        }
+        canvas.DrawLine(plot.Left, plot.Bottom, plot.Right, plot.Bottom, style.Axis);
+        for (int i = 0; i < items.Count; i++)
+        {
+            SkiaText.DrawTopCentered(canvas, SkiaText.Ellipsize(style.Text, items[i].Label, slot * 0.96f), Middle(i), plot.Bottom + gap, style.Text);
+            string value = Number(items[i].Value);
+            if (style.Values && SkiaText.Measure(style.Text, value) <= slot)
+                style.DrawValue(canvas, value, Middle(i), plot.Bottom - Height(i) - lh - (line ? gap * 1.5f : 1));
+        }
+    }
+
+    private static void DrawRows(SKCanvas canvas, SKRect area, IReadOnlyList<Item> items, Style style)
+    {
+        float lh = style.LineHeight, gap = lh * 0.4f;
+        float names = Math.Min(area.Width * 0.4f, items.Max(i => SkiaText.Measure(style.Text, i.Label)));
+        float values = style.Values ? items.Max(i => SkiaText.Measure(style.Text, Number(i.Value))) + gap : 0;
+        var plot = new SKRect(area.Left + names + gap, area.Top, area.Right - values, area.Bottom - lh - gap);
+        if (plot.Width < 4 || plot.Height < 4) return;
+        var (step, top) = Scale(items, plot.Width, SkiaText.Measure(style.Text, Number(items.Max(i => i.Value))) * 2.2f + 1);
+        int ticks = (int)Math.Round(top / step);
+        for (int i = 0; i <= ticks; i++)
+        {
+            float x = plot.Left + plot.Width * i / ticks;
+            if (i > 0) canvas.DrawLine(x, plot.Top, x, plot.Bottom, style.Grid);
+            SkiaText.DrawTopCentered(canvas, Number(i * step), x, plot.Bottom + gap * 0.7f, style.Text);
+        }
+        float slot = plot.Height / items.Count;
+        using var fill = new SKPaint { IsAntialias = true };
+        for (int i = 0; i < items.Count; i++)
+        {
+            float middle = plot.Top + slot * (i + 0.5f), length = (float)(plot.Width * items[i].Value / top);
+            fill.Color = style.Alternate(i);
+            var bar = SKRect.Create(plot.Left, middle - slot * 0.36f, length, slot * 0.72f);
+            canvas.DrawRect(bar, fill);
+            canvas.DrawRect(bar, style.Edge);
+            SkiaText.DrawTopRight(canvas, SkiaText.Ellipsize(style.Text, items[i].Label, names), plot.Left - gap, middle - lh / 2, style.Text);
+            if (style.Values) SkiaText.DrawTop(canvas, Number(items[i].Value), plot.Left + length + gap * 0.7f, middle - lh / 2, style.Text);
+        }
+        canvas.DrawLine(plot.Left, plot.Top, plot.Left, plot.Bottom, style.Axis);
+    }
+
+    private static void DrawPie(SKCanvas canvas, SKRect area, IReadOnlyList<Item> items, Style style)
+    {
+        double total = items.Sum(i => i.Value);
+        if (total <= 0) return;
+        float lh = style.LineHeight, row = lh * 1.35f, swatch = lh * 0.75f;
+        var legend = items.Select(i => style.Values
+            ? $"{i.Label}  {Number(i.Value)} ({(i.Value / total).ToString("0.#%", CultureInfo.InvariantCulture)})"
+            : i.Label).ToList();
+        float legendWidth = Math.Min(area.Width * 0.6f, swatch * 1.5f + legend.Max(t => SkiaText.Measure(style.Text, t)));
+        float legendHeight = row * items.Count;
+        // The legend goes where it leaves the larger pie: beside it, or below.
+        float beside = Math.Min(area.Width - legendWidth - lh, area.Height), below = Math.Min(area.Width, area.Height - legendHeight - lh * 0.5f);
+        bool right = beside >= below;
+        float diameter = Math.Max(right ? beside : below, Math.Min(area.Width, area.Height) * 0.25f);
+        var pie = right
+            ? SKRect.Create(area.Left + (area.Width - legendWidth - lh - diameter) / 2, area.MidY - diameter / 2, diameter, diameter)
+            : SKRect.Create(area.MidX - diameter / 2, area.Top, diameter, diameter);
+        float x = right ? pie.Right + lh : area.MidX - legendWidth / 2;
+        float y = right ? Math.Max(area.Top, area.MidY - legendHeight / 2) : pie.Bottom + lh * 0.5f;
+
+        using var fill = new SKPaint { IsAntialias = true };
+        float start = -90;
+        for (int i = 0; i < items.Count; i++)
+        {
+            fill.Color = style.Between(i, items.Count);
+            float sweep = (float)(360 * items[i].Value / total);
+            if (sweep >= 359.99f)
+            {
+                canvas.DrawOval(pie, fill);
+                canvas.DrawOval(pie, style.Edge);
+            }
+            else if (sweep > 0)
+            {
+                using var slice = new SKPath();
+                slice.MoveTo(pie.MidX, pie.MidY);
+                slice.ArcTo(pie, start, sweep, false);
+                slice.Close();
+                canvas.DrawPath(slice, fill);
+                canvas.DrawPath(slice, style.Edge);
+            }
+            start += sweep;
+            var mark = SKRect.Create(x, y + (lh - swatch) / 2, swatch, swatch);
+            canvas.DrawRect(mark, fill);
+            canvas.DrawRect(mark, style.Edge);
+            SkiaText.DrawTop(canvas, SkiaText.Ellipsize(style.Text, legend[i], legendWidth - swatch * 1.5f + 0.5f), x + swatch * 1.5f, y, style.Text);
+            y += row;
+        }
+    }
+
+    private static List<Item> Parse(string data)
+    {
+        var list = new List<Item>();
+        foreach (var part in data.Split(new[] { ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = part.LastIndexOf(':'); // a label may contain one itself, such as a time
+            if (colon >= 0 && double.TryParse(part[(colon + 1)..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v))
+                list.Add(new Item(part[..colon].Trim(), Math.Max(0, v)));
         }
         return list;
     }
@@ -119,7 +285,10 @@ public sealed class TextFactoryEffect : BoltEffect
     public TextFactoryEffect()
     {
         Add(EffectProperty.Text("Text", "Text", "ENTER TEXT HERE"));
+        Add(SkiaText.FontProperty());
         Add(EffectProperty.Int("FontSize", "Font size", 114, 10, 500));
+        Add(EffectProperty.Bool("Bold", "Bold", true));
+        Add(EffectProperty.Bool("Italic", "Italic", false));
         Add(EffectProperty.Bool("AllCaps", "All caps", true));
         Add(EffectProperty.Color("FillColor", "Fill colour", new ColorBgra(0, 0, 255, 255)).AsColorWheel());
         Add(EffectProperty.Color("OutlineColor", "Outline colour", ColorBgra.Black).AsColorWheel());
@@ -143,200 +312,107 @@ public sealed class TextFactoryEffect : BoltEffect
     public override string Name => "Text Fun Factory";
     public override string Category => "Render";
     public override string Description => "Outlined, shadowed and 3D text placed on the layer, with rotation, jumble and fill controls.";
+
     public override void Render(EffectRenderRequest r)
     {
         var roi = Roi(r);
-        if (r.Config.GetBool("MaintainBackground")) Copy(r);
+        var cfg = r.Config;
+        if (cfg.GetBool("MaintainBackground")) Copy(r);
         else r.Destination.Fill(roi, ColorBgra.Transparent);
-        string text = r.Config.GetString("Text");
-        if (r.Config.GetBool("AllCaps")) text = text.ToUpperInvariant();
-        if (text.Length == 0) { r.Progress?.Report(1); return; }
-        int scale = Math.Max(1, r.Config.GetInt("FontSize") / 10);
-        var fill = r.Config.GetColor("FillColor").WithAlpha(255);
-        var outlineColor = r.Config.GetColor("OutlineColor").WithAlpha(255);
-        var shadowColor = r.Config.GetColor("ShadowColor").WithAlpha((byte)Math.Round(255 * Math.Clamp(r.Config.GetDouble("ShadowStrength"), 0, 1)));
-        var hilight = r.Config.GetColor("D3DHilightColor");
-        double d3dStrength = Math.Clamp(r.Config.GetDouble("D3DStrength"), 0, 1);
-        int shadowLength = r.Config.GetInt("ShadowLength");
-        double shadowAngle = r.Config.GetDouble("ShadowDirection") * Math.PI / 180;
-        int depth = r.Config.GetInt("D3DDepth");
-        var location = r.Config.GetPoint("Location");
-        double x = roi.X + roi.Width * location.X;
-        double y = roi.Y + roi.Height * location.Y;
-        int jumble = r.Config.GetInt("JumbleAmount");
-        bool mirror = r.Config.GetBool("Mirror");
-        int rotation = r.Config.GetInt("RotationAmount");
-        bool outlineOnTop = r.Config.GetBool("OutlineOnTop");
-        int w = r.Source.Width, h = r.Source.Height;
+        string text = cfg.GetString("Text");
+        if (cfg.GetBool("AllCaps")) text = text.ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(text)) { r.Progress?.Report(1); return; }
+        // Outline, shadow and depth are relative to the font size, so the look stays the same at every size.
+        float size = cfg.GetInt("FontSize"), unit = size / 10f;
+        float outline = cfg.GetInt("OutlineSize") * unit / 4f;
+        bool onTop = cfg.GetBool("OutlineOnTop");
+        // On top of the fill, the outline reaches at most a quarter of a letter's stroke inwards, so the fill stays visible.
+        float inner = onTop ? Math.Min(outline / 2, size / 40f) : 0;
+        float outer = outline - inner;
+        double shadowAngle = cfg.GetDouble("ShadowDirection") * Math.PI / 180;
+        float shadow = cfg.GetInt("ShadowLength") * unit / 6f;
+        int depth = (int)Math.Round(cfg.GetInt("D3DDepth") * unit / 6f);
+        double strength = Math.Clamp(cfg.GetDouble("D3DStrength"), 0, 1);
+        var hilight = cfg.GetColor("D3DHilightColor");
+        var shadowColor = cfg.GetColor("ShadowColor").WithAlpha((byte)Math.Round(255 * Math.Clamp(cfg.GetDouble("ShadowStrength"), 0, 1)));
+        var outlineColor = cfg.GetColor("OutlineColor").WithAlpha(255);
+        var location = cfg.GetPoint("Location");
+        float x = (float)(roi.X + roi.Width * location.X), y = (float)(roi.Y + roi.Height * location.Y);
 
-        // 1. The letters as a coverage mask; every other part is derived from it, so the layers line up exactly.
-        var body = new byte[w * h];
-        var lines = text.Replace("\r", string.Empty).Split('\n');
-        int lineHeight = Font5x7.LineHeight(scale);
-        double top = y - lines.Length * lineHeight / 2.0;
-        var rnd = new Random(12345);
-        int glyphIndex = 0;
-        for (int line = 0; line < lines.Length; line++)
+        SkiaText.Draw(r.Destination, roi, canvas =>
         {
-            string s = lines[line];
-            double left = x - Font5x7.Measure(s, scale) / 2.0;
-            for (int i = 0; i < s.Length; i++, glyphIndex++)
+            using var font = SkiaText.Paint(SkiaText.Family(cfg), size, cfg.GetBool("Bold"), cfg.GetBool("Italic"), cfg.GetColor("FillColor").WithAlpha(255));
+            using var letters = new SKPath();
+            var pictures = new List<Action<SKCanvas>>();
+            LayOut(letters, pictures, SkiaText.Lines(text), x, y, font, cfg.GetInt("JumbleAmount"));
+
+            // Mirroring and turning happen around the text's own place, which therefore stays where it was chosen.
+            canvas.Translate(x, y);
+            canvas.RotateDegrees(cfg.GetInt("RotationAmount"));
+            if (cfg.GetBool("Mirror")) canvas.Scale(-1, 1);
+            canvas.Translate(-x, -y);
+
+            using var paint = new SKPaint { IsAntialias = true, StrokeJoin = SKStrokeJoin.Round, StrokeWidth = 2 * outer };
+            void Silhouette(float dx, float dy, SKColor color)
             {
-                // Jumble bounces the letters up and down by a seeded amount (up to |jumble|% of the line height).
-                double dy = jumble == 0 ? 0 : (rnd.NextDouble() * 2 - 1) * Math.Abs(jumble) / 100.0 * lineHeight + Math.Sin(glyphIndex * 1.7) * jumble * scale / 10.0;
-                StampGlyph(body, w, h, s[i], left + i * 6 * scale, top + line * lineHeight + dy, scale);
+                paint.Style = outer > 0 ? SKPaintStyle.StrokeAndFill : SKPaintStyle.Fill;
+                paint.Color = color;
+                canvas.Save();
+                canvas.Translate(dx, dy);
+                canvas.DrawPath(letters, paint);
+                canvas.Restore();
             }
-        }
 
-        // 2. Outline: the letters grown by a ring proportional to the font size. Normally the ring sits behind the
-        // fill (the letters keep their full shape); "outline on top" centres it on the edge, over the fill.
-        int outlinePx = (int)Math.Round(r.Config.GetInt("OutlineSize") * scale / 4.0);
-        byte[] silhouette = body;
-        byte[]? ring = null;
-        if (outlinePx > 0)
-        {
-            if (outlineOnTop)
+            // From back to front: shadow, 3D body, outline, fill.
+            if (shadow > 0 && shadowColor.A > 0)
+                Silhouette((float)Math.Cos(shadowAngle) * shadow, -(float)Math.Sin(shadowAngle) * shadow, SkiaText.ToSk(shadowColor));
+            if (depth > 0 && strength > 0)
             {
-                // The ring straddles the edge, but reaches at most a quarter of a stroke inwards so the fill stays visible.
-                int half = Math.Clamp(outlinePx / 2, 1, Math.Max(1, scale / 4));
-                var grown = Dilate(body, w, h, outlinePx - half);
-                var shrunk = Erode(body, w, h, half);
-                ring = new byte[w * h];
-                for (int i = 0; i < ring.Length; i++) ring[i] = (byte)(grown[i] != 0 && shrunk[i] == 0 ? 1 : 0);
-                silhouette = grown;
+                // The body is made of copies one pixel apart, darker towards the back, with the outline's colour as its far edge.
+                using var body = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(255 * strength)) };
+                canvas.SaveLayer(body);
+                for (int k = depth; k >= 1; k--)
+                {
+                    double shade = 1 - 0.45 * k / depth;
+                    Silhouette(k, k, k == depth && depth > 1 ? SkiaText.ToSk(outlineColor)
+                        : new SKColor((byte)(hilight.R * shade), (byte)(hilight.G * shade), (byte)(hilight.B * shade)));
+                }
+                canvas.Restore();
             }
-            else silhouette = Dilate(body, w, h, outlinePx);
-        }
-
-        var layer = new Surface(w, h);
-        // 3. Drop shadow, furthest back: the whole silhouette offset along the shadow direction.
-        if (shadowLength > 0 && shadowColor.A > 0)
-        {
-            int sx = (int)Math.Round(Math.Cos(shadowAngle) * shadowLength * scale / 6.0);
-            int sy = (int)Math.Round(-Math.Sin(shadowAngle) * shadowLength * scale / 6.0);
-            Paint(layer, silhouette, sx, sy, shadowColor);
-        }
-        // 4. 3D extrusion: copies of the silhouette stepped down and to the right one pixel at a time, shading from
-        // the highlight colour near the face to darker at the back; the rearmost step takes the outline colour.
-        int extrude = (int)Math.Round(depth * scale / 6.0);
-        if (extrude > 0 && d3dStrength > 0)
-        {
-            using var solid = new Surface(w, h);
-            for (int k = extrude; k >= 1; k--)
+            if (outer > 0) Silhouette(0, 0, SkiaText.ToSk(outlineColor));
+            canvas.DrawPath(letters, font);
+            foreach (var picture in pictures) picture(canvas);
+            if (inner > 0)
             {
-                double t = (double)k / extrude;
-                var c = k == extrude && extrude > 1 ? outlineColor
-                    : new ColorBgra((byte)(hilight.B * (1 - 0.45 * t)), (byte)(hilight.G * (1 - 0.45 * t)), (byte)(hilight.R * (1 - 0.45 * t)), 255);
-                Paint(solid, silhouette, k, k, c, replace: true);
+                using var ring = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeJoin = SKStrokeJoin.Round, StrokeWidth = 2 * inner, Color = SkiaText.ToSk(outlineColor) };
+                canvas.DrawPath(letters, ring);
             }
-            byte a = (byte)Math.Round(255 * d3dStrength);
-            for (int i = 0; i < solid.PixelCount; i++)
-                if (solid.Pixels[i].A != 0)
-                    layer.Pixels[i] = Compat.BlendOp(Compat.BlendMode.Normal, layer.Pixels[i], solid.Pixels[i].WithAlpha(a));
-        }
-        // 5. Outline behind the fill, 6. the fill, 7. or the outline ring on top of the fill.
-        if (outlinePx > 0 && !outlineOnTop) Paint(layer, silhouette, 0, 0, outlineColor);
-        Paint(layer, body, 0, 0, fill);
-        if (ring is not null) Paint(layer, ring, 0, 0, outlineColor);
-
-        if (mirror) { var flipped = FlipX(layer); layer.Dispose(); layer = flipped; }
-        if (rotation != 0) { var rotated = Rotate(layer, rotation); layer.Dispose(); layer = rotated; }
-        for (int yy = roi.Y; yy < roi.Bottom; yy++)
-            for (int xx = roi.X; xx < roi.Right; xx++)
-                r.Destination[xx, yy] = Compat.BlendOp(Compat.BlendMode.Normal, r.Destination[xx, yy], layer[xx, yy]);
-        layer.Dispose();
+        });
         r.Progress?.Report(1);
     }
 
-    /// <summary>Sets the mask pixels covered by one 5×7(+descender) glyph drawn at <paramref name="scale"/>.</summary>
-    private static void StampGlyph(byte[] mask, int w, int h, char c, double gx, double gy, int scale)
+    /// <summary>Centres the lines on (x, y). With <paramref name="jumble"/> the letters bounce up and down by a seeded amount, up to that percentage of the line height.</summary>
+    private static void LayOut(SKPath letters, List<Action<SKCanvas>> pictures, string[] lines, float x, float y, SKPaint font, int jumble)
     {
-        for (int row = 0; row < Font5x7.Rows; row++)
-            for (int col = 0; col < 5; col++)
-            {
-                if (!Font5x7.IsSet(c, row, col)) continue;
-                int x0 = (int)Math.Round(gx + col * scale), y0 = (int)Math.Round(gy + row * scale);
-                for (int yy = Math.Max(0, y0); yy < Math.Min(h, y0 + scale); yy++)
-                    for (int xx = Math.Max(0, x0); xx < Math.Min(w, x0 + scale); xx++)
-                        mask[yy * w + xx] = 1;
-            }
-    }
-
-    /// <summary>Square dilation of a 0/1 mask by <paramref name="radius"/>, in linear time (separable running counts).</summary>
-    private static byte[] Dilate(byte[] mask, int w, int h, int radius)
-    {
-        if (radius <= 0) return (byte[])mask.Clone();
-        var tmp = new byte[w * h];
-        var res = new byte[w * h];
-        Parallel.For(0, h, y =>
+        float lineHeight = SkiaText.LineHeight(font), top = y - lines.Length * lineHeight / 2;
+        var random = new Random(12345);
+        int index = 0;
+        foreach (string line in lines)
         {
-            int count = 0, row = y * w;
-            for (int x = 0; x < Math.Min(radius, w); x++) count += mask[row + x];
-            for (int x = 0; x < w; x++)
+            float left = x - SkiaText.Measure(font, line) / 2;
+            if (jumble == 0) SkiaText.AddTop(letters, pictures, line, left, top, font);
+            else
             {
-                if (x + radius < w) count += mask[row + x + radius];
-                if (x - radius - 1 >= 0) count -= mask[row + x - radius - 1];
-                tmp[row + x] = (byte)(count > 0 ? 1 : 0);
+                var elements = StringInfo.GetTextElementEnumerator(line);
+                while (elements.MoveNext())
+                {
+                    string letter = elements.GetTextElement();
+                    double bounce = (random.NextDouble() * 2 - 1) * Math.Abs(jumble) / 100.0 * lineHeight + Math.Sin(index++ * 1.7) * jumble * font.TextSize / 100;
+                    SkiaText.AddTop(letters, pictures, letter, left, top + (float)bounce, font);
+                    left += SkiaText.Measure(font, letter);
+                }
             }
-        });
-        Parallel.For(0, w, x =>
-        {
-            int count = 0;
-            for (int y = 0; y < Math.Min(radius, h); y++) count += tmp[y * w + x];
-            for (int y = 0; y < h; y++)
-            {
-                if (y + radius < h) count += tmp[(y + radius) * w + x];
-                if (y - radius - 1 >= 0) count -= tmp[(y - radius - 1) * w + x];
-                res[y * w + x] = (byte)(count > 0 ? 1 : 0);
-            }
-        });
-        return res;
-    }
-
-    /// <summary>Square erosion: the complement of the dilated complement.</summary>
-    private static byte[] Erode(byte[] mask, int w, int h, int radius)
-    {
-        var inv = new byte[mask.Length];
-        for (int i = 0; i < inv.Length; i++) inv[i] = (byte)(1 - mask[i]);
-        var grown = Dilate(inv, w, h, radius);
-        for (int i = 0; i < grown.Length; i++) grown[i] = (byte)(1 - grown[i]);
-        return grown;
-    }
-
-    /// <summary>Composites <paramref name="color"/> wherever the mask, shifted by (dx, dy), is set.</summary>
-    private static void Paint(Surface dst, byte[] mask, int dx, int dy, ColorBgra color, bool replace = false)
-    {
-        int w = dst.Width, h = dst.Height;
-        for (int y = Math.Max(0, dy); y < Math.Min(h, h + dy); y++)
-            for (int x = Math.Max(0, dx); x < Math.Min(w, w + dx); x++)
-            {
-                if (mask[(y - dy) * w + (x - dx)] == 0) continue;
-                int i = y * w + x;
-                dst.Pixels[i] = replace ? color : Compat.BlendOp(Compat.BlendMode.Normal, dst.Pixels[i], color);
-            }
-    }
-
-    private static Surface FlipX(Surface s)
-    {
-        var d = new Surface(s.Width, s.Height);
-        for (int y = 0; y < s.Height; y++)
-            for (int x = 0; x < s.Width; x++)
-                d[x, y] = s[s.Width - 1 - x, y];
-        return d;
-    }
-
-    private static Surface Rotate(Surface s, double degrees)
-    {
-        var d = new Surface(s.Width, s.Height);
-        double rad = degrees * Math.PI / 180, cos = Math.Cos(rad), sin = Math.Sin(rad);
-        double cx = s.Width / 2.0, cy = s.Height / 2.0;
-        for (int y = 0; y < s.Height; y++)
-            for (int x = 0; x < s.Width; x++)
-            {
-                double dx = x - cx, dy = y - cy;
-                double sx = cx + dx * cos + dy * sin, sy = cy - dx * sin + dy * cos;
-                d[x, y] = Compat.GetBilinearSample(s, (float)sx, (float)sy);
-            }
-        return d;
+            top += lineHeight;
+        }
     }
 }

@@ -75,9 +75,10 @@ public sealed partial class MainWindow
             {
                 loaded.Document.Unit = SettingsMapper.ParseUnit(App.Settings.Units);
             }
-            var vm = AttachDocument(loaded.Document);
             loaded.Document.MarkSaved();
-            vm.RefreshHistory();
+            var already = _documents.FirstOrDefault(d => string.Equals(d.Document.FilePath, path, StringComparison.Ordinal));
+            var vm = AttachDocument(loaded.Document);
+            CloseUntouchedStartImage(vm);
             App.SettingsService.AddRecent(path);
             BuildDynamicMenus();
             UpdateTitle();
@@ -85,12 +86,24 @@ public sealed partial class MainWindow
             vm.ViewZoom = Canvas.Zoom;
             vm.ViewOffsetX = Canvas.OffsetX;
             vm.ViewOffsetY = Canvas.OffsetY;
-            StatusMessage.Text = $"Opened {Path.GetFileName(path)}";
+            StatusMessage.Text = loaded.Notice ?? (already is not null
+                ? $"Opened {Path.GetFileName(path)} again; it is also open in another tab."
+                : loaded.Document.Layers.Count(l => l.FrameDelay > 0) is > 1 and var frames
+                    ? $"Opened {Path.GetFileName(path)}: every layer is one of its {frames} frames."
+                    : $"Opened {Path.GetFileName(path)}");
         }
         catch (Exception ex)
         {
             ShowMessage("Open Image", $"Could not open the image:\n{ex.Message}");
         }
+    }
+
+    /// <summary>The blank image the app starts with makes way for the first file, unless it has been used.</summary>
+    private void CloseUntouchedStartImage(DocumentVm keep)
+    {
+        if (_startImage is not { } start || start == keep || !_documents.Contains(start)) return;
+        if (start.Document.IsDirty || start.History.Items.Count > 0) return;
+        RemoveDocument(start);
     }
 
     private DocumentVm AddLoadedDocument(Document document)
@@ -122,7 +135,7 @@ public sealed partial class MainWindow
 
     private async Task<bool> SaveDocumentAsync(DocumentVm vm, bool saveAs)
     {
-        FinalizePendingTool();
+        FinishTool(vm);
         var doc = vm.Document;
         string? path = doc.FilePath;
         IFileType? type = null;
@@ -207,34 +220,52 @@ public sealed partial class MainWindow
             var overwrite = new ConfirmDialog("Confirm Save As", $"{Path.GetFileName(path)} already exists.\nDo you want to replace it?", "Replace", "Cancel");
             if (!await overwrite.ShowDialog<bool>(this) || !overwrite.Result) return false;
         }
-        if (type.Id != "bblx")
+        // Save (Ctrl+S) asks once per image and format; after that it just saves. Save As always asks.
+        SaveOptions options;
+        if (!saveAs && vm.LastSave is { } last && last.TypeId == type.Id)
         {
-            if (doc.LayerCount > 1)
+            options = last.Options;
+        }
+        else
+        {
+            // The options of a GIF ask themselves whether the layers are one picture or an animation.
+            if (type.Id is not ("bblx" or "gif") && doc.LayerCount > 1)
             {
-                var confirm = new ConfirmDialog("Flatten Image", "Saving to a flat image format will flatten all visible layers. Continue?", "Save", "Cancel");
+                var confirm = new ConfirmDialog("Flatten Image",
+                    $"{type.Name} files hold a single image: the file will contain all visible layers merged into one. The layers stay in the open image; save it as a BitBrushLX document (.bblx) to keep them on disk.",
+                    "Save", "Cancel");
                 if (!await confirm.ShowDialog<bool>(this) || !confirm.Result) return false;
             }
+            if (HasSaveOptions(type, doc))
+            {
+                var optionsDialog = new SaveOptionsDialog(type, doc);
+                if (!await optionsDialog.ShowDialog<bool>(this)) return false;
+                options = optionsDialog.Options;
+            }
+            else options = new SaveOptions();
         }
-        var optionsDialog = new SaveOptionsDialog(type, doc);
-        if (!await optionsDialog.ShowDialog<bool>(this)) return false;
         try
         {
             StatusMessage.Text = $"Saving {Path.GetFileName(path)}…";
-            var options = optionsDialog.Options;
-            await Task.Run(() => AtomicFile.Write(path, stream => type.Write(stream, doc, options)));
+            // Written from a copy, so painting can go on; what is painted meanwhile stays marked as unsaved.
+            int version = doc.Version;
+            using (var snapshot = doc.Snapshot())
+            {
+                await Task.Run(() => AtomicFile.Write(path, stream => type.Write(stream, snapshot, options)));
+            }
+            vm.LastSave = (type.Id, options);
             bool sameName = string.Equals(doc.FilePath, path, StringComparison.Ordinal);
             doc.FilePath = path;
             if (!sameName || string.IsNullOrEmpty(doc.Name)) doc.Name = Path.GetFileNameWithoutExtension(path);
-            doc.MarkSaved();
+            if (doc.Version == version)
+            {
+                MarkDocumentSaved(vm);
+                DeleteRecovery(vm);
+            }
             App.SettingsService.AddRecent(path);
             BuildDynamicMenus();
             UpdateTab(vm);
             UpdateTitle();
-            if (vm.RecoveryPath is { } recovery && File.Exists(recovery))
-            {
-                try { File.Delete(recovery); } catch (IOException) { }
-                vm.RecoveryPath = null;
-            }
             StatusMessage.Text = $"Saved {Path.GetFileName(path)}";
             return true;
         }
@@ -244,6 +275,10 @@ public sealed partial class MainWindow
             return false;
         }
     }
+
+    /// <summary>Formats whose save dialog has something to choose; the others are written straight away.</summary>
+    private static bool HasSaveOptions(IFileType type, Document document)
+        => type.Id != "bblx" && (type.Id != "gif" || LayerPlan.Of(document).Count > 1);
 
     public static (string Path, IFileType? Type, bool AppendedExtension) ResolveSaveTarget(string rawPath, IFileType? selectedType)
     {
@@ -267,41 +302,59 @@ public sealed partial class MainWindow
     private Task CloseActiveAsync()
         => _active is null ? Task.CompletedTask : CloseDocumentAsync(_active);
 
-    private async Task CloseDocumentAsync(DocumentVm vm)
+    private async Task<bool> CloseDocumentAsync(DocumentVm vm)
     {
-        if (!await ConfirmClose(vm)) return;
+        if (!await ConfirmClose(vm)) return false;
+        RemoveDocument(vm);
+        return true;
+    }
+
+    private void RemoveDocument(DocumentVm vm)
+    {
         int index = _documents.IndexOf(vm);
-        _documents.Remove(vm);
-        var tab = _tabs.FirstOrDefault(t => t.Document == vm);
-        if (tab is not null)
+        if (index < 0) return;
+        _documents.RemoveAt(index);
+        if (_tabs.FirstOrDefault(t => t.Document == vm) is { } tab)
         {
             _tabs.Remove(tab);
-            foreach (var child in TabStrip.Children.ToList())
-            {
-                if (child is Button b && ReferenceEquals(b.Tag, tab)) TabStrip.Children.Remove(b);
-            }
+            foreach (var child in TabStrip.Children.Where(c => ReferenceEquals(c.Tag, tab)).ToList()) TabStrip.Children.Remove(child);
         }
         bool wasActive = vm == _active;
+        if (wasActive) _active = null;
+        if (_documents.Count == 0) ShowNoDocument();
+        else if (wasActive) SetActiveDocument(_documents[Math.Clamp(index, 0, _documents.Count - 1)]);
+        DeleteRecovery(vm);
         vm.Dispose();
-        if (_documents.Count == 0)
-        {
-            _active = null;
-            Canvas.SetDocument(null);
-            LayerList.ItemsSource = null;
-            HistoryList.ItemsSource = null;
-            LayerCountBadge.Text = "0";
-            UpdateTitle();
-            return;
-        }
-        if (wasActive)
-        {
-            SetActiveDocument(_documents[Math.Clamp(index, 0, _documents.Count - 1)]);
-        }
+    }
+
+    /// <summary>Everything that describes the current image, when there is none.</summary>
+    private void ShowNoDocument()
+    {
+        _active = null;
+        Canvas.SetDocument(null);
+        Canvas.Tool = null;
+        Canvas.UpdateCursor();
+        LayerList.ItemsSource = null;
+        HistoryList.ItemsSource = null;
+        LayerCountBadge.Text = "0";
+        StatusSize.Text = "No image";
+        StatusSelection.Text = "No selection";
+        StatusPosition.Text = "–";
+        StatusMessage.Text = "";
+        TopUndoBtn.IsEnabled = HistoryUndoBtn.IsEnabled = TopRedoBtn.IsEnabled = HistoryRedoBtn.IsEnabled = false;
+        BuildOptionsBar();
+        UpdateToolButtonStyles();
+        SyncLayerControls();
+        EmptyState.IsVisible = true;
+        UpdateTitle();
     }
 
     private async Task<bool> ConfirmClose(DocumentVm vm)
     {
+        FinishTool(vm);
         if (!vm.Document.IsDirty) return true;
+        // Show which image the question is about.
+        if (_active != vm) SetActiveDocument(vm);
         var dialog = new UnsavedChangesDialog(vm.Document.Name);
         await dialog.ShowDialog(this);
         return dialog.Choice switch
@@ -312,25 +365,15 @@ public sealed partial class MainWindow
         };
     }
 
-    private async void CloseAll_Click(object? sender, RoutedEventArgs e)
+    private async void CloseAll_Click(object? sender, RoutedEventArgs e) => await CloseAllAsync();
+
+    private async Task CloseAllAsync()
     {
         foreach (var vm in _documents.ToList())
         {
             if (!await ConfirmClose(vm)) return;
         }
-        while (_documents.Count > 0)
-        {
-            var vm = _documents[0];
-            _documents.RemoveAt(0);
-            vm.Dispose();
-        }
-        _tabs.Clear();
-        TabStrip.Children.Clear();
-        _active = null;
-        Canvas.SetDocument(null);
-        LayerList.ItemsSource = null;
-        HistoryList.ItemsSource = null;
-        UpdateTitle();
+        foreach (var vm in _documents.ToList()) RemoveDocument(vm);
     }
 
     private void Exit_Click(object? sender, RoutedEventArgs e) => Close();
@@ -341,40 +384,47 @@ public sealed partial class MainWindow
     {
         if (_active is null) return;
         FlushPendingMove();
-        if (_active.ActiveTool is { IsActive: true } and (ShapesTool or LineCurveTool or TextTool))
+        if (_active.ActiveTool is { IsActive: true } tool)
         {
-            // The pending shape/line/text is the most recent edit: undo discards it rather than reaching past it.
-            CancelCurrentTool();
-            return;
+            if (tool is not (GradientTool or MovePixelsTool { HasChanges: true }))
+            {
+                // The pending shape/line/text is the most recent edit: undo discards it rather than reaching past it.
+                CancelCurrentTool();
+                return;
+            }
+            // A gradient or a move is finished first and then undone, so that Redo can bring it back. Undoing a paste
+            // also takes away the layer that was made for it.
+            bool paste = tool is MovePixelsTool { IsPaste: true };
+            CommitCurrentTool();
+            if (paste && _active.History.CurrentIndex > 1) _active.History.JumpTo(_active.History.CurrentIndex - 1);
         }
-        if (!_active.History.Undo()) return;
-        _active.Document.MarkDirty();
-        _active.RefreshHistory();
-        _active.RefreshLayerDetails();
-        _active.RefreshThumbnails();
-        Canvas.RecomposeAll();
-        RefreshHistorySelection();
-        UpdateStatus();
+        if (_active.History.Undo()) RefreshAfterHistoryStep(_active);
     }
 
     private void Redo_Click(object? sender, RoutedEventArgs e)
     {
         FinalizePendingTool();
         if (_active is null) return;
-        if (!_active.History.Redo()) return;
-        _active.Document.MarkDirty();
-        _active.RefreshHistory();
-        _active.RefreshLayerDetails();
-        _active.RefreshThumbnails();
+        if (_active.History.Redo()) RefreshAfterHistoryStep(_active);
+    }
+
+    private void RefreshAfterHistoryStep(DocumentVm vm)
+    {
+        // The step may have added or removed a layer (a text on its own layer).
+        if (!vm.LayersAreCurrent) RefreshAfterStructuralChange(vm);
+        vm.RefreshLayerDetails();
+        vm.RefreshThumbnails();
         Canvas.RecomposeAll();
+        Canvas.InvalidateVisual();
         RefreshHistorySelection();
+        UpdateTitle();
         UpdateStatus();
     }
 
     private async void Cut_Click(object? sender, RoutedEventArgs e)
     {
         FinalizePendingTool();
-        if (_active is null) return;
+        if (_active is null || RefuseFolder()) return;
         var surface = ExtractSelection(_active, merged: false);
         if (surface is null) return;
         if (IsFullyTransparent(surface)) { surface.Dispose(); ReportNothingToCopy(); return; }
@@ -447,41 +497,45 @@ public sealed partial class MainWindow
             surface.Dispose();
             return;
         }
-        var vm = _active;
+        await InsertAsFloatingLayerAsync(_active, surface, "Pasted Layer", HistoryNames.PasteLayer, "Paste");
+    }
+
+    /// <summary>
+    /// Put an image on a new layer and leave it floating in Move Pixels, so it can be placed, scaled and rotated before
+    /// it is applied. Offers to grow the canvas when the image is larger. Takes ownership of the surface.
+    /// </summary>
+    private async Task InsertAsFloatingLayerAsync(DocumentVm vm, Surface surface, string layerName, string historyName, string title)
+    {
+        using var content = surface;
         var doc = vm.Document;
-        var before = DocumentState.Capture(doc);
-        bool expanded = false;
-        if (surface.Width > doc.Width || surface.Height > doc.Height)
+        bool expand = false;
+        if (content.Width > doc.Width || content.Height > doc.Height)
         {
-            // Offer to grow the canvas rather than silently cropping the pasted image.
-            var ask = new ConfirmDialog("Paste",
-                $"The image being pasted ({surface.Width} × {surface.Height}) is larger than the canvas ({doc.Width} × {doc.Height}).\n\nExpand the canvas to fit it?",
+            // Offer to grow the canvas rather than silently cropping the image.
+            var ask = new ConfirmDialog(title,
+                $"The image ({content.Width} × {content.Height}) is larger than the canvas ({doc.Width} × {doc.Height}).\n\nExpand the canvas to fit it?",
                 "Expand Canvas", "Keep Canvas Size");
             await ask.ShowDialog<bool>(this);
-            if (_active != vm) { surface.Dispose(); return; }
-            if (ask.Result)
-            {
-                doc.ResizeCanvas(Math.Max(doc.Width, surface.Width), Math.Max(doc.Height, surface.Height), 0, 0, _secondary);
-                expanded = true;
-            }
+            if (_active != vm) return;
+            expand = ask.Result;
         }
-        var layer = new Layer(doc.Width, doc.Height, "Pasted Layer");
-        doc.AddLayer(layer, doc.ActiveLayerIndex + 1);
-        PushDocumentStateChange(HistoryNames.PasteLayer, before, vm);
-        if (expanded) Canvas.ZoomToWindow();
-        // Float the whole pasted image (centred, even if it overhangs the canvas) in Move Pixels, so it can be moved,
-        // scaled and rotated without losing the parts that are temporarily off-canvas.
+        var before = DocumentState.Capture(doc);
+        if (expand) doc.ResizeCanvas(Math.Max(doc.Width, content.Width), Math.Max(doc.Height, content.Height), 0, 0, _secondary);
+        doc.AddLayer(new Layer(doc.Width, doc.Height, layerName), doc.ActiveLayerIndex + 1);
+        PushDocumentStateChange(historyName, before, vm);
+        if (expand) Canvas.ZoomToWindow();
+        // Float the whole image (centred, even if it overhangs the canvas), so no part of it is lost while it is
+        // temporarily off-canvas.
         ActivateTool("move-pixels");
         if (vm.ActiveTool is MovePixelsTool mover)
         {
-            mover.BeginFloating(vm.Context, surface, (doc.Width - surface.Width) / 2, (doc.Height - surface.Height) / 2);
+            mover.BeginFloating(vm.Context, content, (doc.Width - content.Width) / 2, (doc.Height - content.Height) / 2);
             Canvas.Overlay.Clear();
             mover.DrawOverlay(Canvas.Overlay);
             Canvas.RecomposeAll();
         }
-        surface.Dispose();
         OnDocumentEdited(vm);
-        StatusMessage.Text = "Pasted into a new layer. Drag to move, drag handles to resize (Shift keeps proportions), drag outside to rotate. Enter to finish.";
+        StatusMessage.Text = "Placed on a new layer. Drag to move, drag handles to resize (Shift keeps proportions), drag outside to rotate. Enter to finish.";
     }
 
     /// <summary>
@@ -528,7 +582,8 @@ public sealed partial class MainWindow
         var bounds = selection.IsEmpty ? doc.BoundsForSelectionOrAll()
             : selection.GetBounds();
         if (bounds.IsEmpty) return null;
-        Surface source = merged ? doc.Flatten() : doc.ActiveLayer.Surface;
+        var folder = merged ? null : doc.ActiveFolder;
+        Surface source = merged ? doc.Flatten() : folder is not null ? doc.RenderFolder(folder) : doc.EditTarget.Surface;
         try
         {
             var result = new Surface(bounds.Width, bounds.Height);
@@ -547,7 +602,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            if (merged) source.Dispose();
+            if (merged || folder is not null) source.Dispose();
         }
     }
 
@@ -581,7 +636,7 @@ public sealed partial class MainWindow
         var before = doc.Selection.Clone();
         doc.SetSelection(mask);
         var after = mask.Clone();
-        _active.History.Push(new DelegateHistoryCommand(name, () => doc.SetSelection(before), () => doc.SetSelection(after)));
+        _active.History.Push(new DelegateHistoryCommand(name, () => doc.SetSelection(before), () => doc.SetSelection(after), changesImage: false));
         _active.RefreshHistory();
         Canvas.RecomposeAll();
         UpdateStatus();
@@ -596,7 +651,9 @@ public sealed partial class MainWindow
 
     private void EraseSelectionPixels(DocumentVm vm, string name)
     {
-        var layer = vm.Document.ActiveLayer;
+        if (RefuseFolder()) return;
+        var layer = vm.Document.EditTarget;
+        if (layer.LockTransparency) { StatusMessage.Text = $"The transparency of \"{layer.Name}\" is locked, so nothing can be erased."; return; }
         var before = layer.Surface.Clone();
         var selection = vm.Document.Selection;
         var bounds = selection.IsEmpty ? layer.Surface.Bounds : selection.GetBounds();
@@ -636,9 +693,9 @@ public sealed partial class MainWindow
     private void FillSelection_Click(object? sender, RoutedEventArgs e)
     {
         FinalizePendingTool();
-        if (_active is null) return;
+        if (_active is null || RefuseFolder()) return;
         var vm = _active;
-        var layer = vm.Document.ActiveLayer;
+        var layer = vm.Document.EditTarget;
         var before = layer.Surface.Clone();
         var selection = vm.Document.Selection;
         var bounds = selection.IsEmpty ? layer.Surface.Bounds : selection.GetBounds();
@@ -652,6 +709,7 @@ public sealed partial class MainWindow
                 layer.Surface[x, y] = BlendOps.BlendWithCoverage(layer.Surface[x, y], _primary, LayerBlendMode.Normal, 255, cov);
             }
         }
+        if (layer.LockTransparency) layer.Surface.RestoreAlpha(before, bounds);
         var command = new LayerSnapshotCommand(HistoryNames.FillSelection, layer, before);
         command.Commit();
         vm.History.Push(command);
@@ -671,29 +729,30 @@ public sealed partial class MainWindow
             StatusMessage.Text = "Crop requires a selection.";
             return;
         }
-        var before = DocumentState.Capture(doc);
-        var selection = doc.Selection;
-        for (int i = 0; i < doc.LayerCount; i++)
+        CropTo(doc, bounds, doc.Selection, HistoryNames.Crop);
+    }
+
+    private void TrimToContent_Click(object? sender, RoutedEventArgs e)
+    {
+        FinalizePendingTool();
+        if (_active is null) return;
+        var doc = _active.Document;
+        RectI bounds;
+        using (var flat = doc.Flatten()) bounds = ImageOps.ContentBounds(flat);
+        if (bounds.IsEmpty || bounds == RectI.Bounds(doc.Width, doc.Height))
         {
-            var layer = doc.Layers[i];
-            var cropped = ImageOps.Crop(layer.Surface, bounds);
-            // A non-rectangular selection keeps only what it covers: pixels outside it become transparent
-            // (partially, along anti-aliased edges).
-            for (int y = 0; y < cropped.Height; y++)
-            {
-                for (int x = 0; x < cropped.Width; x++)
-                {
-                    byte cov = selection[bounds.X + x, bounds.Y + y];
-                    if (cov == 255) continue;
-                    var c = cropped[x, y];
-                    cropped[x, y] = c.WithAlpha((byte)(c.A * cov / 255));
-                }
-            }
-            layer.ReplaceSurface(cropped);
+            StatusMessage.Text = bounds.IsEmpty ? "The image is empty: there is nothing to trim to." : "There is no border to trim.";
+            return;
         }
-        doc.SetSize(bounds.Width, bounds.Height);
-        doc.SetSelection(SelectionMask.EmptyFor(doc.Width, doc.Height));
-        PushDocumentStateChange(HistoryNames.Crop, before, _active);
+        CropTo(doc, bounds, null, HistoryNames.Trim);
+        StatusMessage.Text = $"Trimmed to {bounds.Width} × {bounds.Height} px.";
+    }
+
+    private void CropTo(Document doc, RectI bounds, SelectionMask? selection, string name)
+    {
+        var before = DocumentState.Capture(doc);
+        DocumentTransforms.Crop(doc, bounds, selection);
+        PushDocumentStateChange(name, before, _active!);
         Canvas.ZoomToWindow();
         UpdateStatus();
     }
@@ -717,15 +776,10 @@ public sealed partial class MainWindow
         if (_active is null) return;
         try
         {
-            var loaded = await Task.Run(() => ImageIO.Load(path));
-            var doc = _active.Document;
-            var before = DocumentState.Capture(doc);
-            var layer = new Layer(doc.Width, doc.Height, Path.GetFileNameWithoutExtension(path));
-            layer.Surface.CopyFrom(loaded.Document.Layers[0].Surface);
-            doc.AddLayer(layer, doc.ActiveLayerIndex + 1);
-            loaded.Document.Dispose();
-            PushDocumentStateChange(HistoryNames.ImportLayer, before, _active);
-            StatusMessage.Text = $"Imported {Path.GetFileName(path)} as a layer.";
+            var vm = _active;
+            var image = await Task.Run(() => ImageIO.LoadPicture(path));
+            if (_active != vm) { image.Dispose(); return; }
+            await InsertAsFloatingLayerAsync(vm, image, Path.GetFileNameWithoutExtension(path), HistoryNames.ImportLayer, "Import Layer");
         }
         catch (Exception ex)
         {
@@ -745,14 +799,18 @@ public sealed partial class MainWindow
         int w = dialog.NewWidth, h = dialog.NewHeight;
         if (w == doc.Width && h == doc.Height) return;
         var before = DocumentState.Capture(doc);
-        for (int i = 0; i < doc.LayerCount; i++)
+        var vm = _active;
+        StatusMessage.Text = "Resizing…";
+        SetBusy(true);
+        try
         {
-            var layer = doc.Layers[i];
-            layer.ReplaceSurface(Resampler.Resample(layer.Surface, w, h, dialog.Algorithm, dialog.GammaCorrect));
+            var sources = doc.Layers.Select(l => (l.Surface, l.Mask?.Surface)).ToList();
+            var resized = await Task.Run(() => DocumentTransforms.Resample(sources, s => Resampler.Resample(s, w, h, dialog.Algorithm, dialog.GammaCorrect)));
+            DocumentTransforms.ApplyResize(doc, w, h, resized);
         }
-        doc.SetSize(w, h);
-        doc.SetSelection(SelectionMask.EmptyFor(w, h));
-        PushDocumentStateChange(HistoryNames.Resize, before, _active);
+        finally { SetBusy(false); }
+        PushDocumentStateChange(HistoryNames.Resize, before, vm);
+        StatusMessage.Text = $"Resized to {w} × {h} px.";
         Canvas.ZoomToWindow();
         UpdateStatus();
     }
@@ -778,27 +836,23 @@ public sealed partial class MainWindow
         UpdateStatus();
     }
 
-    private void FlipImageH_Click(object? sender, RoutedEventArgs e) => TransformAllLayers(HistoryNames.FlipHorizontal, ImageOps.FlipHorizontal);
+    private void FlipImageH_Click(object? sender, RoutedEventArgs e) => MirrorDocument(HistoryNames.FlipHorizontal, true, false);
 
-    private void FlipImageV_Click(object? sender, RoutedEventArgs e) => TransformAllLayers(HistoryNames.FlipVertical, ImageOps.FlipVertical);
+    private void FlipImageV_Click(object? sender, RoutedEventArgs e) => MirrorDocument(HistoryNames.FlipVertical, false, true);
 
     private void RotateImageCw_Click(object? sender, RoutedEventArgs e) => RotateDocument(clockwise: true);
 
     private void RotateImageCcw_Click(object? sender, RoutedEventArgs e) => RotateDocument(clockwise: false);
 
-    private void RotateImage180_Click(object? sender, RoutedEventArgs e) => TransformAllLayers(HistoryNames.Rotate180, ImageOps.Rotate180);
+    private void RotateImage180_Click(object? sender, RoutedEventArgs e) => MirrorDocument(HistoryNames.Rotate180, true, true);
 
-    private void TransformAllLayers(string name, Func<Surface, Surface> transform)
+    private void MirrorDocument(string name, bool horizontally, bool vertically)
     {
         FinalizePendingTool();
         if (_active is null) return;
         var doc = _active.Document;
         var before = DocumentState.Capture(doc);
-        foreach (var layer in doc.Layers)
-        {
-            layer.ReplaceSurface(transform(layer.Surface));
-            layer.IsDirty = true;
-        }
+        DocumentTransforms.Mirror(doc, horizontally, vertically);
         PushDocumentStateChange(name, before, _active);
         Canvas.RecomposeAll();
         UpdateStatus();
@@ -810,14 +864,7 @@ public sealed partial class MainWindow
         if (_active is null) return;
         var doc = _active.Document;
         var before = DocumentState.Capture(doc);
-        int w = doc.Width, h = doc.Height;
-        foreach (var layer in doc.Layers)
-        {
-            layer.ReplaceSurface(ImageOps.Rotate90(layer.Surface, clockwise));
-            layer.IsDirty = true;
-        }
-        doc.SetSize(h, w);
-        doc.SetSelection(SelectionMask.EmptyFor(doc.Width, doc.Height));
+        DocumentTransforms.Rotate90(doc, clockwise);
         PushDocumentStateChange(clockwise ? HistoryNames.Rotate90Cw : HistoryNames.Rotate90Ccw, before, _active);
         Canvas.ZoomToWindow();
         UpdateStatus();
@@ -844,7 +891,7 @@ public sealed partial class MainWindow
 
     private void ZoomOut_Click(object? sender, RoutedEventArgs e) => Canvas.SetZoom(Canvas.Zoom / 1.25);
 
-    private void ZoomWindow_Click(object? sender, RoutedEventArgs e) => Canvas.ZoomToWindow();
+    private void ZoomWindow_Click(object? sender, RoutedEventArgs e) => Canvas.ZoomToWindow(enlarge: true);
 
     private void ZoomSelection_Click(object? sender, RoutedEventArgs e) => Canvas.ZoomToSelection();
 
@@ -912,49 +959,28 @@ public sealed partial class MainWindow
 
     private async void About_Click(object? sender, RoutedEventArgs e)
     {
-        var dialog = new AboutDialog(typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.2.15");
+        var dialog = new AboutDialog(typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.3.0");
         await dialog.ShowDialog(this);
     }
 
-    private void Documentation_Click(object? sender, RoutedEventArgs e)
+    private void Documentation_Click(object? sender, RoutedEventArgs e) => OpenExternally("https://github.com/ClaudiuJitea/BitBrushLX#readme");
+
+    /// <summary>Open a folder or web page with the desktop's own program.</summary>
+    private void OpenExternally(string target)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "docs", "FEATURES.md");
-        if (!File.Exists(path))
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "FEATURES.md"))) dir = dir.Parent;
-            if (dir is not null) path = Path.Combine(dir.FullName, "docs", "FEATURES.md");
-        }
-        if (File.Exists(path))
-        {
-            try { Process.Start(new ProcessStartInfo("xdg-open", path) { UseShellExecute = false }); return; }
-            catch (Exception) { }
-        }
-        ShowMessage("Documentation", "docs/FEATURES.md and docs/ARCHITECTURE.md are included with the source distribution.");
+        try { Process.Start(new ProcessStartInfo("xdg-open") { UseShellExecute = false, ArgumentList = { target } }); }
+        catch (Exception) { ShowMessage("Open", $"No program was found to open:\n{target}"); }
     }
 
     private async void Plugins_Click(object? sender, RoutedEventArgs e)
     {
-        var text = new System.Text.StringBuilder();
-        text.AppendLine($"Loaded plugins: {_plugins.Plugins.Count}");
-        foreach (var plugin in _plugins.Plugins) text.AppendLine($"• {plugin.Name} {plugin.Version} ({plugin.Author})");
-        if (_plugins.Errors.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("Errors:");
-            foreach (var error in _plugins.Errors) text.AppendLine($"• {Path.GetFileName(error.Path)}: {error.Message}");
-        }
-        text.AppendLine();
-        text.AppendLine("Plugin folders:");
-        text.AppendLine(App.SettingsService.PluginEffectDirectory);
-        text.AppendLine(App.SettingsService.PluginFileTypeDirectory);
-        var dialog = new ConfirmDialog("Plugins", text.ToString(), "OK", "Close");
-        await dialog.ShowDialog(this);
+        FinalizePendingTool();
+        await new PluginsDialog(_plugins, App.SettingsService.PluginEffectDirectory, OpenExternally).ShowDialog(this);
     }
 
     private async void ShowMessage(string title, string message)
     {
-        var dialog = new ConfirmDialog(title, message, "OK", "Close");
+        var dialog = new ConfirmDialog(title, message, "OK", "OK");
         await dialog.ShowDialog(this);
     }
 }

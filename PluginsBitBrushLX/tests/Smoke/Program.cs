@@ -63,6 +63,7 @@ failures += CheckSelectionAlignment(effects);
 failures += CheckSemantics(effects);
 failures += CheckBoltBait(effects);
 failures += CheckDpy(effects);
+failures += CheckText(effects);
 
 if (result.Errors.Count > 0) failures += result.Errors.Count;
 if (effects.Count == 0) failures++;
@@ -603,6 +604,53 @@ static void Expect(bool condition, string message, ref int failures)
     if (condition) return;
     Console.Error.WriteLine($"  SEMANTIC FAILED: {message}");
     failures++;
+}
+
+/// <summary>The effects that write on the picture: their text must fit, and wrap or shrink where it does not.</summary>
+static int CheckText(List<IEffect> effects)
+{
+    int failures = 0;
+    using var white = new Surface(400, 300, ColorBgra.White);
+    Surface Run(string id, Action<EffectConfig> set)
+    {
+        var effect = Find(effects, "pluginsbitbrushlx.boltbait." + id)!;
+        var config = new EffectConfig(effect.Properties);
+        set(config);
+        return EffectRenderer.Render(effect, white, config);
+    }
+    int Marked(Surface s, RectI area)
+    {
+        int n = 0;
+        for (int y = area.Y; y < area.Bottom; y++)
+            for (int x = area.X; x < area.Right; x++)
+                if (s[x, y] != ColorBgra.White) n++;
+        return n;
+    }
+
+    // Every chart keeps a clear margin, and the names below the bars are really there.
+    for (int type = 0; type < 4; type++)
+    {
+        using var chart = Run("chart", c => { c["Type"] = type; c["FontSize"] = 16; c["Data"] = "Alpha:12; A label that is much too long for its bar:7; Gamma:0; Delta:3.5"; });
+        int edge = Marked(chart, new RectI(0, 0, 400, 3)) + Marked(chart, new RectI(0, 297, 400, 3)) + Marked(chart, new RectI(0, 0, 3, 300)) + Marked(chart, new RectI(397, 0, 3, 300));
+        Expect(edge == 0, $"chart type {type} stays inside the picture ({edge} pixels at the edge)", ref failures);
+        if (type == 0) Expect(Marked(chart, new RectI(40, 270, 80, 25)) > 20, "bar chart names its bars", ref failures);
+    }
+    foreach (string data in new[] { "", "nonsense", "A:0; B:0", "A:NaN", "One:5" })
+        for (int type = 0; type < 4; type++)
+            using (Run("chart", c => { c["Type"] = type; c["Data"] = data; })) { }
+
+    // Meme text wraps and shrinks; one word wider than the picture shrinks too.
+    foreach (string text in new[] { "a rather long sentence that cannot possibly fit on one single line of this small picture", "Donaudampfschifffahrtsgesellschaft" })
+    {
+        using var meme = Run("mememaker", c => { c["TopText"] = text; c["BottomText"] = text; c["TopSize"] = 90; c["BottomSize"] = 90; c["Shadow"] = false; });
+        Expect(Marked(meme, new RectI(0, 0, 3, 300)) + Marked(meme, new RectI(397, 0, 3, 300)) == 0, "meme text keeps to the picture", ref failures);
+        Expect(Marked(meme, new RectI(0, 0, 400, 150)) > 500 && Marked(meme, new RectI(0, 150, 400, 150)) > 500, "meme draws both texts", ref failures);
+    }
+
+    // Letters are smooth now: a black text has gray edges.
+    using (var fun = Run("textfactory", c => { c["Text"] = "Sög"; c["FontSize"] = 80; c["D3DDepth"] = 0; c["ShadowLength"] = 0; c["OutlineSize"] = 0; c["FillColor"] = ColorBgra.Black; c["MaintainBackground"] = true; }))
+        Expect(fun.Pixels.Any(p => p.R is > 60 and < 200), "Text Fun Factory draws smooth letters", ref failures);
+    return failures;
 }
 
 static int CheckDpy(List<IEffect> effects)

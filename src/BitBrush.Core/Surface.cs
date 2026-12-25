@@ -118,6 +118,21 @@ public sealed class Surface : IDisposable
         }
     }
 
+    /// <summary>Give every pixel in <paramref name="rect"/> the transparency it had in <paramref name="before"/>, and what was fully transparent its old value.</summary>
+    public void RestoreAlpha(Surface before, RectI rect)
+    {
+        rect = rect.Intersect(Bounds);
+        for (int y = rect.Y; y < rect.Bottom; y++)
+        {
+            for (int i = y * Width + rect.X, end = i + rect.Width; i < end; i++)
+            {
+                var old = before._pixels[i];
+                // Erased pixels have no color to keep.
+                _pixels[i] = old.A == 0 || _pixels[i].A == 0 ? old : _pixels[i].WithAlpha(old.A);
+            }
+        }
+    }
+
     public void Fill(RectI rect, ColorBgra color)
     {
         rect = rect.Intersect(Bounds);

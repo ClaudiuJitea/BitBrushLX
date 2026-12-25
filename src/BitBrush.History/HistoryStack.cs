@@ -21,6 +21,7 @@ public static class HistoryNames
     public const string Resize = "Resize";
     public const string CanvasSize = "Canvas Size";
     public const string Crop = "Crop to Selection";
+    public const string Trim = "Trim to Content";
     public const string FlipHorizontal = "Flip Horizontal";
     public const string FlipVertical = "Flip Vertical";
     public const string Rotate90Cw = "Rotate 90° Clockwise";
@@ -46,6 +47,9 @@ public interface IHistoryCommand
     void Undo();
     void Redo();
     long EstimatedBytes { get; }
+
+    /// <summary>False for steps that only move the selection: they can be undone, but there is nothing in them to save.</summary>
+    bool ChangesImage => true;
 }
 
 /// <summary>Simple delegate command (layer add/remove, property changes).</summary>
@@ -54,8 +58,9 @@ public sealed class DelegateHistoryCommand : IHistoryCommand
     private readonly Action _undo;
     private readonly Action _redo;
 
-    public DelegateHistoryCommand(string name, Action undo, Action redo, long estimatedBytes = 64)
+    public DelegateHistoryCommand(string name, Action undo, Action redo, long estimatedBytes = 64, bool changesImage = true)
     {
+        ChangesImage = changesImage;
         Name = name;
         _undo = undo;
         _redo = redo;
@@ -64,6 +69,7 @@ public sealed class DelegateHistoryCommand : IHistoryCommand
 
     public string Name { get; }
     public long EstimatedBytes { get; }
+    public bool ChangesImage { get; }
     public void Undo() => _undo();
     public void Redo() => _redo();
 }
@@ -170,12 +176,12 @@ public sealed class HistoryStack : IDisposable
     private int _index;
     private long _bytes;
     private long _budgetBytes;
+    private int _savedAt;
 
     public HistoryStack(long memoryBudgetBytes = 256L * 1024 * 1024, string? spillDirectory = null)
     {
         _budgetBytes = Math.Max(8L * 1024 * 1024, memoryBudgetBytes);
-        _spillDirectory = spillDirectory;
-        if (_spillDirectory is not null) Directory.CreateDirectory(_spillDirectory);
+        _spillDirectory = spillDirectory; // created with the first step that moves to disk
     }
 
     public event Action? Changed;
@@ -186,10 +192,28 @@ public sealed class HistoryStack : IDisposable
     public bool CanRedo => _index < _items.Count;
     public long EstimatedBytes => _bytes;
 
+    /// <summary>The image as it is now has just been saved.</summary>
+    public void MarkSaved() => _savedAt = _index;
+
+    /// <summary>No step of this history matches a saved file (a pasted or recovered image).</summary>
+    public void ForgetSaved() => _savedAt = -1;
+
+    /// <summary>Whether undoing and redoing has led back to the image as it was last saved.</summary>
+    public bool IsAtSavedState => _savedAt >= 0 && !ChangesImageBetween(Math.Min(_savedAt, _index), Math.Max(_savedAt, _index));
+
+    private bool ChangesImageBetween(int from, int to)
+    {
+        for (int i = from; i < to; i++)
+            if (_items[i].ChangesImage) return true;
+        return false;
+    }
+
     public void Push(IHistoryCommand command)
     {
         if (_index < _items.Count)
         {
+            // The saved state may be on the redo branch that is being dropped.
+            if (_savedAt > _index) _savedAt = ChangesImageBetween(_index, _savedAt) ? -1 : _index;
             _items.RemoveRange(_index, _items.Count - _index);
         }
         _items.Add(command);
@@ -236,6 +260,7 @@ public sealed class HistoryStack : IDisposable
         {
             try { Directory.Delete(_spillDirectory, recursive: true); } catch (IOException) { }
         }
+        _savedAt = _savedAt == _index ? 0 : -1;
         _items.Clear();
         _index = 0;
         _bytes = 0;
@@ -262,6 +287,7 @@ public sealed class HistoryStack : IDisposable
             _bytes -= _items[0].EstimatedBytes;
             _items.RemoveAt(0);
             _index--;
+            if (_savedAt >= 0) _savedAt--;
         }
     }
 
@@ -275,83 +301,119 @@ public sealed class HistoryStack : IDisposable
 }
 
 /// <summary>
-/// Full-layer before/after snapshot for stroke tools. The before image is captured when the tool begins;
-/// the after image is compressed at commit.
+/// Before/after pixels of one layer edit. The tool hands over a copy of the layer from before the edit; at commit
+/// only the rectangle that really changed is kept, compressed, so a brush dab on a large photo costs kilobytes
+/// instead of a full copy of the layer.
 /// </summary>
 public sealed class LayerSnapshotCommand : ISpillableHistoryCommand
 {
     private readonly string _spillId = Guid.NewGuid().ToString("N");
     private readonly Layer _layer;
-    private Surface? _before;
+    private readonly RectI? _hint;
+    private Surface? _source;
+    private RectI _rect;
+    private byte[] _before = Array.Empty<byte>();
     private byte[] _after = Array.Empty<byte>();
+    private LayerText? _text; // the layer was this text before the edit, and is only pixels after it
     private string? _spillDirectory;
 
+    /// <param name="before">The layer before the edit; the command takes ownership.</param>
+    /// <param name="changedRect">Where the edit happened, if known: nothing outside it is compared or kept.</param>
     public LayerSnapshotCommand(string name, Layer layer, Surface before, RectI? changedRect = null)
     {
         Name = name;
         _layer = layer;
-        _before = before;
-        ChangedRect = changedRect;
+        _source = before;
+        _hint = changedRect;
     }
 
     public string Name { get; }
-    public RectI? ChangedRect { get; }
-    public long EstimatedBytes => (_before?.PixelCount ?? 0) * 4L + _after.Length;
-    public bool IsCommitted => _after.Length != 0;
+    public RectI? ChangedRect => IsCommitted ? _rect : _hint;
+    public long EstimatedBytes => (_source?.PixelCount ?? 0) * 4L + _before.Length + _after.Length + 64;
+    public bool IsCommitted { get; private set; }
     public bool IsSpilled { get; private set; }
 
     public void Commit()
     {
-        var copy = new byte[_layer.Surface.Pixels.Length * 4];
-        MemoryMarshal.AsBytes(_layer.Surface.Pixels.AsSpan()).CopyTo(copy);
-        _after = LZ4Pickler.Pickle(copy);
+        if (_source is null) return;
+        _rect = Difference(_source, _layer.Surface, (_hint ?? _source.Bounds).Intersect(_source.Bounds));
+        if (!_rect.IsEmpty)
+        {
+            byte[] before = Array.Empty<byte>(), after = Array.Empty<byte>();
+            var source = _source;
+            Parallel.Invoke(() => before = Pack(source, _rect), () => after = Pack(_layer.Surface, _rect));
+            (_before, _after) = (before, after);
+            (_text, _layer.Text) = (_layer.Text, null);
+        }
+        _source.Dispose();
+        _source = null;
+        IsCommitted = true;
     }
 
-    public void Undo() => Restore(LoadBefore());
+    public void Undo()
+    {
+        if (_source is not null)
+        {
+            _layer.Surface.CopyPixelsFrom(_source);
+            _layer.IsDirty = true;
+            return;
+        }
+        Restore(_before, "before");
+        if (!_rect.IsEmpty) _layer.Text = _text;
+    }
 
     public void Redo()
     {
-        if (!IsSpilled && _after.Length == 0) return;
-        Restore(LoadAfter());
+        if (!IsCommitted) return;
+        Restore(_after, "after");
+        if (!_rect.IsEmpty) _layer.Text = null;
     }
 
     public void Spill(string directory)
     {
-        if (IsSpilled || _before is null) return;
+        if (IsSpilled || !IsCommitted || _rect.IsEmpty) return;
         _spillDirectory = directory;
         Directory.CreateDirectory(directory);
-        File.WriteAllBytes(Path.Combine(directory, _spillId + "-before.lz4"), LZ4Pickler.Pickle(ToBytes(_before)));
-        if (_after.Length > 0) File.WriteAllBytes(Path.Combine(directory, _spillId + "-after.lz4"), _after);
+        File.WriteAllBytes(SpillPath("before"), _before);
+        File.WriteAllBytes(SpillPath("after"), _after);
         IsSpilled = true;
-        _before = null;
-        _after = Array.Empty<byte>();
+        _before = _after = Array.Empty<byte>();
     }
 
-    private Surface LoadBefore()
+    private string SpillPath(string part) => Path.Combine(_spillDirectory!, $"{_spillId}-{part}.lz4");
+
+    /// <summary>The smallest rectangle inside <paramref name="area"/> that holds every differing pixel.</summary>
+    private static RectI Difference(Surface a, Surface b, RectI area)
     {
-        if (!IsSpilled) return _before!;
-        var bytes = LZ4Pickler.Unpickle(File.ReadAllBytes(Path.Combine(_spillDirectory!, _spillId + "-before.lz4")));
-        return Surface.FromBytes(_layer.Surface.Width, _layer.Surface.Height, bytes);
+        int w = a.Width, top = -1, bottom = -1, left = int.MaxValue, right = -1;
+        for (int y = area.Y; y < area.Bottom; y++)
+        {
+            var ra = MemoryMarshal.Cast<ColorBgra, uint>(a.Pixels.AsSpan(y * w + area.X, area.Width));
+            var rb = MemoryMarshal.Cast<ColorBgra, uint>(b.Pixels.AsSpan(y * w + area.X, area.Width));
+            int first = ra.CommonPrefixLength(rb);
+            if (first == ra.Length) continue;
+            int last = ra.Length - 1;
+            while (last > first && last >= right && ra[last] == rb[last]) last--;
+            if (top < 0) top = y;
+            bottom = y;
+            left = Math.Min(left, first);
+            right = Math.Max(right, last);
+        }
+        return top < 0 ? RectI.Empty : RectI.FromLtrb(area.X + left, top, area.X + right + 1, bottom + 1);
     }
 
-    private Surface LoadAfter()
+    private static byte[] Pack(Surface surface, RectI rect)
     {
-        byte[] bytes;
-        if (IsSpilled) bytes = LZ4Pickler.Unpickle(File.ReadAllBytes(Path.Combine(_spillDirectory!, _spillId + "-after.lz4")));
-        else bytes = LZ4Pickler.Unpickle(_after);
-        return Surface.FromBytes(_layer.Surface.Width, _layer.Surface.Height, bytes);
+        using var part = surface.Clone(rect);
+        return LZ4Pickler.Pickle(part.AsBytes());
     }
 
-    private static byte[] ToBytes(Surface surface)
+    private void Restore(byte[] packed, string part)
     {
-        var copy = new byte[surface.Pixels.Length * 4];
-        System.Runtime.InteropServices.MemoryMarshal.AsBytes(surface.Pixels.AsSpan()).CopyTo(copy);
-        return copy;
-    }
-
-    private void Restore(Surface source)
-    {
-        _layer.Surface.CopyPixelsFrom(source);
+        if (_rect.IsEmpty) return;
+        if (IsSpilled) packed = File.ReadAllBytes(SpillPath(part));
+        using var patch = Surface.FromBytes(_rect.Width, _rect.Height, LZ4Pickler.Unpickle(packed));
+        patch.BlitTo(_layer.Surface, _rect.X, _rect.Y);
         _layer.IsDirty = true;
     }
 }

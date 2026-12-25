@@ -31,8 +31,8 @@ The 612 pack also ships 61 custom shapes for Paint.NET's Shapes tool (`*.xaml`) 
   palette (`PaletteColorProperty`) and file pickers (`EffectFileSpec`).
 * The effect menu, category badges, live full-resolution preview, cancel button and selection blending are
   all the host's existing UI, so the pack follows the app's dark/light themes automatically.
-* The pack has no GDI+, WinForms, Direct2D or SkiaSharp dependency. Drawing effects use the small raster
-  helper in `Support/Raster.cs`; text uses the built-in 5×7 face in `Support/Font5x7.cs`.
+* The pack has no GDI+, WinForms or Direct2D dependency. Drawing effects use the small raster helper in
+  `Support/Raster.cs`; text is drawn with the host's SkiaSharp through `shared/Text/SkiaText.cs`, in any installed font.
 
 ## Deliberate adaptations
 
@@ -43,7 +43,7 @@ These are the places where the Paint.NET host exposed something BitBrushLX's plu
 | Mask layer dropdowns (`Switch Alpha to Gray`, `Apply Mask`) | choose any open document layer | current layer, or an image file chosen with the themed file picker |
 | Clipboard (`From Clipboard`, `Paste Alpha`) | reads the Paint.NET clipboard surface | read the clipboard image the host passes to clipboard-aware effects; an image file can be chosen instead, and **Use clipboard** switches back. Placement puts the image's centre on the chosen point of the layer or selection, (0, 0) being centred |
 | Selection-only tools (`Outline/Feather/Bevel/Inner Shadow Selection`) | operate on the selection geometry | operate on the document selection's mask (the layer's alpha silhouette when nothing is selected). Outline Selection draws on, outside or inside the edge, so the host does not clip it to the selection; joins apply at straight-sided corners and dashes follow the edge's length |
-| Text (`Text Fun Factory`, `Meme Maker`, `Calendar`, `Chart or Graph`, `Dimensions`) | DirectWrite/Impact/Arial via GDI+ | the pack's 5×7 face with upper- and lower-case letters (g, j, p, q, y descend), scaled and optionally outlined/shadowed; no system font dependency |
+| Text (`Text Fun Factory`, `Meme Maker`, `Calendar`, `Chart or Graph`, `Dimensions`) | DirectWrite/Impact/Arial via GDI+ | any installed font, chosen in the settings (Meme Maker starts with Impact or the closest installed face); characters the font lacks, such as emoji, come from another installed font |
 | Oil/pencil/median/blur/sharpen/edge helpers | Paint.NET's built-in effects | transcriptions in `Support/Classic.cs` and the shared classic-maths file; mathematically close, not bit-identical |
 | `Level Horizon` / `Dimensions` preview guides | interactive step-through drawing | the final guide/line is drawn directly; no modal preview wizard |
 | `Chart or Graph`, `Calendar` data | custom WinForms dialogs | ordinary text properties with a compact documented syntax |

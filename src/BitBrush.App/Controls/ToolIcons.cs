@@ -267,6 +267,17 @@ public static class ToolIcons
             case "add":
                 c.Add(StrokePath("M 12 5 V 19 M 5 12 H 19", A));
                 break;
+            case "folder":
+                c.Add(StrokePath("M 3.5 18 V 6.5 A 1.5 1.5 0 0 1 5 5 H 9.5 L 12 8 H 19 A 1.5 1.5 0 0 1 20.5 9.5 V 18 A 1.5 1.5 0 0 1 19 19.5 H 5 A 1.5 1.5 0 0 1 3.5 18 Z", A));
+                break;
+            case "mask":
+                c.Add(StrokeRect(3.5, 5, 17, 14, 2.5, A));
+                c.Add(FillDot(12, 12, 4));
+                break;
+            case "lock":
+                c.Add(StrokeRect(5.5, 11, 13, 9, 2, A));
+                c.Add(StrokePath("M 8.5 11 V 8 A 3.5 3.5 0 0 1 15.5 8 V 11", A));
+                break;
             case "minus":
                 c.Add(StrokePath("M 5 12 H 19", A));
                 break;

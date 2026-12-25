@@ -25,6 +25,10 @@ public sealed class AppSettings
     public Dictionary<string, string> ToolDefaults { get; set; } = new();
     public bool ShowPixelGrid { get; set; }
     public bool ShowRulers { get; set; } = true;
+    public bool ShowGuides { get; set; } = true;
+    public bool SnapToGuides { get; set; } = true;
+    /// <summary>Align to the edges and the middle of the image as well.</summary>
+    public bool SnapToImage { get; set; }
     public bool AutosaveRecovery { get; set; } = true;
     public int AutosaveSeconds { get; set; } = 60;
     public double CheckerboardBrightness { get; set; } = 0.55;
@@ -34,6 +38,8 @@ public sealed class AppSettings
     public WindowPlacement Window { get; set; } = new();
     /// <summary>Check GitHub for a newer release on startup, at most once a day.</summary>
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Ids of plugins the user switched off in Help > Plugins.</summary>
+    public List<string> DisabledPlugins { get; set; } = new();
     public DateTime? LastUpdateCheckUtc { get; set; }
     /// <summary>A release the user chose to skip; the startup check stays quiet about it (a manual check does not).</summary>
     public string? SkippedUpdateVersion { get; set; }
@@ -59,17 +65,47 @@ public sealed class SettingsService
         CacheDirectory = portable
             ? Path.Combine(AppContext.BaseDirectory, "cache")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BitBrushLX");
+        // A portable copy keeps its plugins with it, like its settings.
+        _pluginRoot = portable
+            ? Path.Combine(AppContext.BaseDirectory, "config", "Plugins")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BitBrushLX");
         if (string.IsNullOrWhiteSpace(CacheDirectory)) CacheDirectory = Path.Combine(Path.GetTempPath(), "BitBrushLX");
         Directory.CreateDirectory(ConfigDirectory);
         Directory.CreateDirectory(CacheDirectory);
     }
 
+    private readonly string _pluginRoot;
+
     public string ConfigDirectory { get; }
     public string CacheDirectory { get; }
     public string SettingsPath => Path.Combine(ConfigDirectory, "settings.json");
     public string RecoveryDirectory => Path.Combine(CacheDirectory, "recovery");
-    public string PluginEffectDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BitBrushLX", "Effects");
-    public string PluginFileTypeDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BitBrushLX", "FileTypes");
+    public string HistoryDirectory => Path.Combine(CacheDirectory, "history");
+
+    /// <summary>
+    /// Delete undo data left behind by sessions that ended in a crash. Only folders this app names (a GUID) that have
+    /// not been written to for a week, so a session that is still running keeps its own.
+    /// </summary>
+    public void DeleteOldHistory()
+    {
+        try
+        {
+            if (!Directory.Exists(HistoryDirectory)) return;
+            foreach (var folder in new DirectoryInfo(HistoryDirectory).GetDirectories())
+            {
+                if (!Guid.TryParseExact(folder.Name, "N", out _) || folder.LinkTarget is not null) continue;
+                if (DateTime.UtcNow - folder.LastWriteTimeUtc < TimeSpan.FromDays(7)) continue;
+                try { folder.Delete(recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Only housekeeping; try again next time.
+        }
+    }
+    public string PluginEffectDirectory => Path.Combine(_pluginRoot, "Effects");
+    public string PluginFileTypeDirectory => Path.Combine(_pluginRoot, "FileTypes");
 
     public AppSettings Load()
     {
@@ -147,16 +183,26 @@ public static class SettingsMapper
         _ => ResamplingAlgorithm.AdaptiveBestQuality,
     };
 
-    public static string ResamplingLabel(ResamplingAlgorithm algorithm) => algorithm switch
+    /// <summary>
+    /// The filters worth choosing between, best first. The enum has more names than filters: supersampling is what
+    /// "adaptive" does when shrinking, and the fast variants are bilinear.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Label, ResamplingAlgorithm Algorithm)> ResamplingChoices = new[]
     {
-        ResamplingAlgorithm.NearestNeighbor => "Nearest Neighbor",
-        ResamplingAlgorithm.Bilinear => "Bilinear",
-        ResamplingAlgorithm.Bicubic => "Bicubic",
-        ResamplingAlgorithm.CubicSmooth => "Bicubic (Smooth)",
-        ResamplingAlgorithm.Fant => "Fant",
-        ResamplingAlgorithm.Lanczos3 => "Lanczos",
-        ResamplingAlgorithm.SuperSampling => "Supersampling",
-        ResamplingAlgorithm.AdaptiveFast => "Adaptive (Fast)",
-        _ => "Adaptive (High Quality)",
+        ("Adaptive (High Quality)", ResamplingAlgorithm.AdaptiveBestQuality),
+        ("Lanczos", ResamplingAlgorithm.Lanczos3),
+        ("Bicubic", ResamplingAlgorithm.Bicubic),
+        ("Bicubic (Smooth)", ResamplingAlgorithm.CubicSmooth),
+        ("Fant", ResamplingAlgorithm.Fant),
+        ("Bilinear", ResamplingAlgorithm.Bilinear),
+        ("Nearest Neighbor", ResamplingAlgorithm.NearestNeighbor),
     };
+
+    public static int ResamplingIndex(ResamplingAlgorithm algorithm)
+    {
+        if (algorithm == ResamplingAlgorithm.AdaptiveFast) algorithm = ResamplingAlgorithm.Bilinear;
+        for (int i = 0; i < ResamplingChoices.Count; i++)
+            if (ResamplingChoices[i].Algorithm == algorithm) return i;
+        return 0;
+    }
 }

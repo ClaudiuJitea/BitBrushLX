@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using BitBrush.Core;
 
 namespace BitBrush.Imaging;
@@ -422,30 +425,49 @@ public static class EffectMath
         double sigma2 = 2 * Math.Pow(Math.Max(1, radius / 2.0), 2);
         double range = threshold * 255;           // per-channel average difference allowed
         double range2 = 2 * range * range;
+        // Both weights only depend on small whole numbers, so they come from tables: one entry per neighbour, and one
+        // per sum of the three channel differences.
+        var offsets = new List<(int X, int Y)>();
+        for (int dy = -radius; dy <= radius; dy += step)
+            for (int dx = -radius; dx <= radius; dx += step)
+                if (dx * dx + dy * dy <= radius * radius) offsets.Add((dx, dy));
+        var near = offsets.Select(o => (float)Math.Exp(-(o.X * o.X + o.Y * o.Y) / sigma2)).ToArray();
+        var jumps = offsets.Select(o => o.Y * w + o.X).ToArray();
+        var alike = new float[766];
+        for (int i = 0; i < alike.Length; i++)
+        {
+            double diff = i / 3.0;
+            alike[i] = diff > range * 2.5 ? 0 : (float)Math.Exp(-diff * diff / range2);
+        }
         Parallel.For(0, h, new ParallelOptions { CancellationToken = ct }, y =>
         {
+            const uint Opaque = 0xFF000000; // the alpha byte: all ones here, so that it neither counts as a difference nor in the color
+            var pixels = MemoryMarshal.Cast<ColorBgra, uint>(src.Pixels.AsSpan());
+            bool inside = y >= radius && y < h - radius;
             for (int x = 0; x < w; x++)
             {
-                var center = src[x, y];
-                double sb = 0, sg = 0, sr = 0, sa = 0, sw = 0;
-                for (int dy = -radius; dy <= radius; dy += step)
+                int at = y * w + x;
+                uint center = pixels[at] | Opaque;
+                var sum = Vector128<float>.Zero; // the colors times their alpha, and the alpha times 255
+                float total = 0;
+                bool free = inside && x >= radius && x < w - radius;
+                for (int i = 0; i < near.Length; i++)
                 {
-                    int yy = Math.Clamp(y + dy, 0, h - 1);
-                    for (int dx = -radius; dx <= radius; dx += step)
-                    {
-                        int d2 = dx * dx + dy * dy;
-                        if (d2 > radius * radius) continue;
-                        var c = src[Math.Clamp(x + dx, 0, w - 1), yy];
-                        double diff = (Math.Abs(c.B - center.B) + Math.Abs(c.G - center.G) + Math.Abs(c.R - center.R)) / 3.0;
-                        if (diff > range * 2.5) continue;
-                        double wgt = Math.Exp(-d2 / sigma2 - diff * diff / range2);
-                        double a = c.A / 255.0;
-                        sb += c.B * a * wgt; sg += c.G * a * wgt; sr += c.R * a * wgt; sa += a * wgt; sw += wgt;
-                    }
+                    uint c = pixels[free ? at + jumps[i] : Math.Clamp(y + offsets[i].Y, 0, h - 1) * w + Math.Clamp(x + offsets[i].X, 0, w - 1)];
+                    float weight = near[i] * alike[Difference(c | Opaque, center)];
+                    total += weight;
+                    var channels = Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalarUnsafe(c | Opaque).AsByte()));
+                    sum += Vector128.ConvertToSingle(channels.AsInt32()) * (weight * (c >> 24));
                 }
-                dst[x, y] = sw > 0 ? ColorFromPremul(sb / sw, sg / sw, sr / sw, sa / sw) : center;
+                double scale = total * 255.0;
+                dst.Pixels[at] = total > 0 ? ColorFromPremul(sum[0] / scale, sum[1] / scale, sum[2] / scale, sum[3] / scale / 255) : src.Pixels[at];
             }
         });
+
+        // The sum over all four bytes of how far they are apart.
+        static int Difference(uint a, uint b) => Sse2.IsSupported
+            ? Sse2.ConvertToInt32(Sse2.SumAbsoluteDifferences(Vector128.CreateScalarUnsafe(a).AsByte(), Vector128.CreateScalarUnsafe(b).AsByte()).AsInt32()) & 0xFFFF
+            : Math.Abs((int)(byte)a - (byte)b) + Math.Abs((int)(byte)(a >> 8) - (byte)(b >> 8)) + Math.Abs((int)(byte)(a >> 16) - (byte)(b >> 16));
     }
 
     public static void Convolve3x3(Surface src, Surface dst, double[] kernel, double bias = 0, bool alphaAware = true)

@@ -8,7 +8,8 @@ namespace BitBrush.App.Controls;
 /// <summary>
 /// Press and drag horizontally on a number box to change its value: right increases, left decreases.
 /// A click without dragging still edits the text (focus and select all). Shift scrubs ten times faster.
-/// While the box has keyboard focus it behaves as a plain text box, so the caret and selection work normally.
+/// Once the user has clicked into the box or typed in it, it behaves as a plain text box until it loses focus, so the
+/// caret and selection work normally. Focus alone (a dialog that just opened, the Tab key) does not prevent dragging.
 /// </summary>
 public static class DragScrub
 {
@@ -19,20 +20,28 @@ public static class DragScrub
     {
         Point start = default;
         double lastX = 0, pending = 0;
-        bool pressed = false, dragging = false;
+        bool pressed = false, dragging = false, editing = false;
         var scrubCursor = new Cursor(StandardCursorType.SizeWestEast);
         var textCursor = new Cursor(StandardCursorType.Ibeam);
 
-        void UpdateCursor() => box.Cursor = box.IsKeyboardFocusWithin ? textCursor : scrubCursor;
+        void UpdateCursor() => box.Cursor = editing ? textCursor : scrubCursor;
         UpdateCursor();
         if (ToolTip.GetTip(box) is null) ToolTip.SetTip(box, "Drag left or right to change (Shift: faster). Click to type.");
-        box.GotFocus += (_, _) => UpdateCursor();
-        box.LostFocus += (_, _) => UpdateCursor();
+        void SetEditing(bool value)
+        {
+            editing = value;
+            UpdateCursor();
+        }
+        box.LostFocus += (_, _) => SetEditing(false);
+        box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key is not (Key.Tab or Key.Enter or Key.Escape)) SetEditing(true);
+        }, RoutingStrategies.Tunnel);
 
         // Tunnel handlers run before the TextBox starts a text selection of its own.
         box.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
-            if (box.IsKeyboardFocusWithin || !box.IsEnabled) return;
+            if (editing || !box.IsEnabled) return;
             if (!e.GetCurrentPoint(box).Properties.IsLeftButtonPressed) return;
             pressed = true;
             dragging = false;
@@ -74,6 +83,7 @@ public static class DragScrub
             {
                 box.Focus();
                 box.SelectAll();
+                SetEditing(true);
             }
             e.Handled = true;
         }, RoutingStrategies.Tunnel);

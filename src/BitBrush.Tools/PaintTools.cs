@@ -22,9 +22,17 @@ public abstract class StrokeToolBase : ToolBase
     protected void MarkDirty(ToolContext context, RectI rect)
     {
         if (rect.IsEmpty) return;
+        KeepTransparency(context, rect);
         Dirty = Dirty.Union(rect);
         AnyChange = true;
         context.Invalidate?.Invoke(rect);
+    }
+
+    /// <summary>On a layer with locked transparency, undo what the tool did to it: only colors may change.</summary>
+    protected void KeepTransparency(ToolContext context, RectI rect)
+    {
+        if (context.ActiveLayer.LockTransparency && Before is not null && Before.PixelCount == context.ActiveLayer.Surface.PixelCount)
+            context.ActiveLayer.Surface.RestoreAlpha(Before, rect);
     }
 
     /// <summary>Pixels the last live preview may have touched (conservative; restored from <see cref="Before"/>).</summary>
@@ -48,6 +56,7 @@ public abstract class StrokeToolBase : ToolBase
     protected void PublishPreview(ToolContext context, RectI previous, RectI geometry)
     {
         PreviewDamage = Dirty.Union(geometry).Inflate(2).Intersect(context.ActiveLayer.Surface.Bounds);
+        KeepTransparency(context, PreviewDamage);
         var damage = previous.Union(PreviewDamage);
         if (!damage.IsEmpty) context.Invalidate?.Invoke(damage);
     }
@@ -92,44 +101,81 @@ public abstract class StrokeToolBase : ToolBase
 public abstract class CoverageBrushToolBase : StrokeToolBase
 {
     private byte[]? _strokeCoverage;
+    private IReadOnlyList<SymmetryCopy> _copies = Array.Empty<SymmetryCopy>();
+    private TipStroke? _tip;
     private double _cursorX;
     private double _cursorY;
     private double _cursorRadius = 5;
+
+    // Where the last stroke ended; Shift+click draws a straight line from here.
+    private (double X, double Y)? _anchor;
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
         base.Begin(context, pointer);
         BeginStroke(context, pointer);
         _strokeCoverage = new byte[context.Document.Width * context.Document.Height];
+        _copies = SymmetryCopy.For(context.Options, context.Document.Width, context.Document.Height);
+        _tip = context.FindBrushTip?.Invoke(context.Options.BrushTip) is { } tip ? new TipStroke(tip, context.Options, _copies) : null;
         UpdateCursor(context, pointer);
         if (Before is null) return;
-        var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
-        var r = StampSegment(context, Before, _strokeCoverage, pointer.X, pointer.Y, pointer.X, pointer.Y, clip, pointer.Pressure, includeStart: true);
-        MarkDirty(context, r);
+        var from = pointer.Shift && _anchor is { } anchor ? anchor : (pointer.X, pointer.Y);
+        Paint(context, from.X, from.Y, pointer, includeStart: true);
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
         UpdateCursor(context, pointer);
-        if (Before is not null && _strokeCoverage is not null)
-        {
-            var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
-            var r = StampSegment(context, Before, _strokeCoverage, Last.X, Last.Y, pointer.X, pointer.Y, clip, pointer.Pressure, includeStart: false);
-            MarkDirty(context, r);
-        }
+        // A steadied stroke trails behind the pointer, which rounds off the shaking of the hand.
+        double follow = 1 - Math.Clamp(context.Options.BrushSmoothing, 0, 100) / 100.0 * 0.93;
+        StrokeTo(context, pointer with { X = Last.X + (pointer.X - Last.X) * follow, Y = Last.Y + (pointer.Y - Last.Y) * follow });
+    }
+
+    private void StrokeTo(ToolContext context, PointerInput pointer)
+    {
+        Paint(context, Last.X, Last.Y, pointer, includeStart: false);
         Last = pointer;
+    }
+
+    /// <summary>Paint from a point to the pointer, in every copy of the symmetry.</summary>
+    private void Paint(ToolContext context, double fromX, double fromY, PointerInput to, bool includeStart)
+    {
+        if (Before is null || _strokeCoverage is null) return;
+        var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
+        var prints = _tip?.Advance(fromX, fromY, to.X, to.Y, to.Pressure, includeStart);
+        for (int i = 0; i < _copies.Count; i++)
+        {
+            if (prints is null)
+            {
+                var (x0, y0) = _copies[i].Apply(fromX, fromY);
+                var (x1, y1) = _copies[i].Apply(to.X, to.Y);
+                MarkDirty(context, StampSegment(context, Before, _strokeCoverage, x0, y0, x1, y1, clip, to.Pressure));
+                continue;
+            }
+            foreach (var (x, y, turn) in prints)
+            {
+                var (px, py) = _copies[i].Apply(x, y);
+                MarkDirty(context, StampTip(context, Before, _strokeCoverage, _tip!.Picture(to.Pressure, turn, i), px, py, clip));
+            }
+        }
     }
 
     public override void End(ToolContext context, PointerInput pointer)
     {
+        // What a steadied stroke still lacks: it ends where the pointer was let go. The pressure is that of the
+        // stroke, as a pen that is lifted reports none.
+        if (Active && context.Options.BrushSmoothing > 0) StrokeTo(context, pointer with { Pressure = Last.Pressure });
+        _anchor = (Last.X, Last.Y);
         Active = false;
         _strokeCoverage = null;
+        _tip = null;
         CommitStroke(context);
     }
 
     public override void Cancel(ToolContext context)
     {
         _strokeCoverage = null;
+        _tip = null;
         base.Cancel(context);
     }
 
@@ -139,7 +185,10 @@ public abstract class CoverageBrushToolBase : StrokeToolBase
     }
 
     protected abstract RectI StampSegment(ToolContext context, Surface before, byte[] coverage,
-        double x0, double y0, double x1, double y1, SelectionMask? clip, double pressure, bool includeStart);
+        double x0, double y0, double x1, double y1, SelectionMask? clip, double pressure);
+
+    /// <summary>One print of a brush tip that is a picture.</summary>
+    protected abstract RectI StampTip(ToolContext context, Surface before, byte[] coverage, (float[] Values, int Side) picture, double x, double y, SelectionMask? clip);
 
     private void UpdateCursor(ToolContext context, PointerInput pointer)
     {
@@ -154,13 +203,16 @@ public sealed class PaintBrushTool : CoverageBrushToolBase
     public override string Id => "paintbrush";
     public override string Name => "Paintbrush";
     public override string Shortcut => "B";
-    public override string HelpText => "Left click to draw with primary color, right click to draw with secondary color.";
+    public override string HelpText => "Left click to draw with primary color, right click to draw with secondary color. Shift+click draws a straight line from the last stroke.";
 
     protected override RectI StampSegment(ToolContext context, Surface before, byte[] coverage,
-        double x0, double y0, double x1, double y1, SelectionMask? clip, double pressure, bool includeStart)
+        double x0, double y0, double x1, double y1, SelectionMask? clip, double pressure)
         => BrushEngine.StampStroke(context.ActiveLayer.Surface, before, coverage, x0, y0, x1, y1,
             context.Options.BrushWidth, context.Options.BrushHardness, context.Options.Antialiasing,
-            PaintColor, context.Options.BlendMode, context.Options.Opacity, clip, pressure, includeStart);
+            PaintColor, context.Options.BlendMode, context.Options.Opacity, clip, pressure);
+
+    protected override RectI StampTip(ToolContext context, Surface before, byte[] coverage, (float[] Values, int Side) picture, double x, double y, SelectionMask? clip)
+        => BrushEngine.PaintPicture(context.ActiveLayer.Surface, before, coverage, picture, x, y, PaintColor, context.Options.BlendMode, context.Options.Opacity, context.Options.Antialiasing, clip);
 }
 
 /// <summary>
@@ -173,6 +225,7 @@ public sealed class PencilTool : StrokeToolBase
 
     private byte[]? _coverage;
     private int[] _insets = { 0 };
+    private IReadOnlyList<SymmetryCopy> _copies = Array.Empty<SymmetryCopy>();
     private int _size = 1;
     private (int X, int Y) _pos;
 
@@ -200,6 +253,7 @@ public sealed class PencilTool : StrokeToolBase
         _coverage = new byte[context.Document.Width * context.Document.Height];
         _size = ClampSize(context.Options.PencilSize);
         _insets = BuildInsets(_size, context.Options.PencilTip);
+        _copies = SymmetryCopy.For(context.Options, context.Document.Width, context.Document.Height);
         _previous = null;
         _lineStart = null;
         _connecting = false;
@@ -329,8 +383,15 @@ public sealed class PencilTool : StrokeToolBase
     private RectI Dab(ToolContext context, (int X, int Y) at, List<int> touched)
     {
         var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
-        return BrushEngine.PencilDab(context.ActiveLayer.Surface, Before!, _coverage!, at.X, at.Y, _insets,
-            PaintColor, context.Options.BlendMode, context.Options.Opacity, clip, touched);
+        var dirty = RectI.Empty;
+        foreach (var copy in _copies)
+        {
+            var (x, y) = copy.Apply(at.X + _size / 2.0, at.Y + _size / 2.0);
+            var origin = TipOrigin(x, y, _size);
+            dirty = dirty.Union(BrushEngine.PencilDab(context.ActiveLayer.Surface, Before!, _coverage!, origin.X, origin.Y, _insets,
+                PaintColor, context.Options.BlendMode, context.Options.Opacity, clip, touched));
+        }
+        return dirty;
     }
 
     private RectI DrawLine(ToolContext context, (int X, int Y) from, (int X, int Y) to, List<int> touched, bool includeStart)
@@ -415,13 +476,16 @@ public sealed class EraserTool : CoverageBrushToolBase
     public override string Id => "eraser";
     public override string Name => "Eraser";
     public override string Shortcut => "E";
-    public override string HelpText => "Click and drag to erase a portion of the image.";
+    public override string HelpText => "Click and drag to erase a portion of the image. Shift+click erases a straight line from the last stroke.";
 
     protected override RectI StampSegment(ToolContext context, Surface before, byte[] coverage,
-        double x0, double y0, double x1, double y1, SelectionMask? clip, double pressure, bool includeStart)
+        double x0, double y0, double x1, double y1, SelectionMask? clip, double pressure)
         => BrushEngine.EraseStroke(context.ActiveLayer.Surface, before, coverage, x0, y0, x1, y1,
             context.Options.BrushWidth, context.Options.BrushHardness, context.Options.Antialiasing,
-            context.Options.Opacity, clip, pressure, includeStart);
+            context.Options.Opacity, clip, pressure);
+
+    protected override RectI StampTip(ToolContext context, Surface before, byte[] coverage, (float[] Values, int Side) picture, double x, double y, SelectionMask? clip)
+        => BrushEngine.ErasePicture(context.ActiveLayer.Surface, before, coverage, picture, x, y, context.Options.Opacity, context.Options.Antialiasing, clip);
 }
 
 public sealed class PaintBucketTool : StrokeToolBase
@@ -507,6 +571,7 @@ public sealed class PaintBucketTool : StrokeToolBase
             return;
         }
 
+        KeepTransparency(context, bounds);
         Dirty = bounds;
         AnyChange = true;
         context.Invalidate?.Invoke(bounds);
@@ -530,6 +595,8 @@ public sealed class PaintBucketTool : StrokeToolBase
         if (singleVisible is not null &&
             ReferenceEquals(singleVisible, context.ActiveLayer) &&
             singleVisible.Opacity == 255 &&
+            singleVisible.Mask is null &&
+            singleVisible.Folder is null &&
             singleVisible.BlendMode == LayerBlendMode.Normal)
         {
             return activeSurface;
@@ -550,72 +617,188 @@ public sealed class ColorPickerTool : ToolBase
     public override string Id => "color-picker";
     public override string Name => "Color Picker";
     public override string Shortcut => "K";
-    public override string HelpText => "Click to sample a color. Right-click samples into the secondary color.";
+    public override string HelpText => "Click or drag to pick a color; right button for the secondary color. With a paint tool, Alt+click picks without switching.";
+
+    public override void Begin(ToolContext context, PointerInput pointer)
+    {
+        base.Begin(context, pointer);
+        Pick(context, pointer, final: false);
+    }
+
+    public override void Move(ToolContext context, PointerInput pointer)
+    {
+        base.Move(context, pointer);
+        if (Active) Pick(context, pointer with { Button = Start.Button }, final: false);
+    }
 
     public override void End(ToolContext context, PointerInput pointer)
     {
         Active = false;
+        Pick(context, pointer, final: true);
+    }
+
+    /// <summary>Sample the image under the pointer into the primary or, with the right button, the secondary color.</summary>
+    public static void Pick(ToolContext context, PointerInput pointer, bool final)
+    {
         int x = (int)Math.Floor(pointer.X), y = (int)Math.Floor(pointer.Y);
-        var color = context.Sample(x, y, context.Options.SampleAllLayers);
-        if (pointer.Button == PointerButton.Right) context.SecondaryColor = color;
-        else context.PrimaryColor = color;
-        context.ReportStatus?.Invoke($"Sampled {color}");
-        context.Changed?.Invoke(RectI.Empty);
+        bool secondary = pointer.Button == PointerButton.Right;
+        ColorBgra color;
+        if ((uint)x < (uint)context.Document.Width && (uint)y < (uint)context.Document.Height)
+        {
+            color = context.Sample(x, y, context.Options.SampleAllLayers);
+            if (secondary) context.SecondaryColor = color;
+            else context.PrimaryColor = color;
+        }
+        else
+        {
+            // Released outside the image: the last color picked inside it stands.
+            color = secondary ? context.SecondaryColor : context.PrimaryColor;
+        }
+        context.ReportStatus?.Invoke($"{(secondary ? "Secondary" : "Primary")} color: #{color.ToHex()}  (R {color.R}, G {color.G}, B {color.B}, A {color.A})");
+        context.ColorPicked?.Invoke(color, secondary, final);
     }
 }
 
-public sealed class GradientTool : StrokeToolBase
+/// <summary>
+/// Gradient that stays editable after it is drawn: its two ends and the line itself can be dragged, and colors and
+/// options update it live, until Enter, a tool switch or the start of the next gradient commits it.
+/// </summary>
+public sealed class GradientTool : StrokeToolBase, IPendingCommitTool
 {
+    private enum DragMode { None, Start, End, Line }
+
+    private DragMode _drag;
+    private double _x0, _y0, _x1, _y1;
+    private double _grabX, _grabY;
+    private bool _swapColors;
+    private double _zoom = 1;
+
     public override bool CoalescesMoves => true;
 
     public override string Id => "gradient";
     public override string Name => "Gradient";
     public override string Shortcut => "G";
-    public override string HelpText => "Click and drag to start drawing. Hold Shift while drawing to constrain the angle.";
+    public override string HelpText => "Drag to draw; right-drag swaps the colors, Shift snaps the angle. Then drag the ends or the line to adjust. Enter to finish, Esc to cancel.";
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
+        _zoom = Math.Max(0.01, context.ViewZoom);
+        if (Active && Before is not null)
+        {
+            _drag = HitTest(pointer.X, pointer.Y);
+            if (_drag != DragMode.None)
+            {
+                (_grabX, _grabY) = (pointer.X, pointer.Y);
+                return;
+            }
+            Commit(context);
+        }
+        pointer = Snapped(context, pointer);
         base.Begin(context, pointer);
         Before = context.ActiveLayer.Surface.Clone();
         Dirty = RectI.Empty;
         AnyChange = false;
+        _swapColors = pointer.Button == PointerButton.Right;
+        _x0 = _x1 = pointer.X;
+        _y0 = _y1 = pointer.Y;
+        _drag = DragMode.End;
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
-        if (Before is null) return;
-        var region = context.Document.BoundsForSelectionOrAll();
-        context.ActiveLayer.Surface.CopyPixelsFrom(Before, region);
-        RenderGradient(context, pointer);
+        if (Before is null || _drag == DragMode.None) return;
+        _zoom = Math.Max(0.01, context.ViewZoom);
+        if (_drag != DragMode.Line) pointer = Snapped(context, pointer);
+        switch (_drag)
+        {
+            case DragMode.Start: (_x0, _y0) = Snap(_x1, _y1, pointer); break;
+            case DragMode.End: (_x1, _y1) = Snap(_x0, _y0, pointer); break;
+            case DragMode.Line:
+                double dx = pointer.X - _grabX, dy = pointer.Y - _grabY;
+                _x0 += dx; _x1 += dx; _y0 += dy; _y1 += dy;
+                (_grabX, _grabY) = (pointer.X, pointer.Y);
+                break;
+        }
+        Update(context);
         Last = pointer;
-        context.Invalidate?.Invoke(region);
     }
 
     public override void End(ToolContext context, PointerInput pointer)
     {
+        if (Before is null) { Active = false; return; }
+        Move(context, pointer);
+        _drag = DragMode.None;
+        // A click without a drag draws nothing and leaves nothing to edit.
+        if (Length < 1) Cancel(context);
+    }
+
+    /// <summary>Redraw with the current colors and options.</summary>
+    public void Update(ToolContext context)
+    {
+        if (!Active || Before is null) return;
+        var region = context.Document.BoundsForSelectionOrAll();
+        context.ActiveLayer.Surface.CopyPixelsFrom(Before, region);
+        var (c0, c1) = _swapColors ? (context.SecondaryColor, context.PrimaryColor) : (context.PrimaryColor, context.SecondaryColor);
+        GradientEngine.Render(context.ActiveLayer.Surface, _x0, _y0, _x1, _y1, c0, c1,
+            context.Options.GradientType, context.Options.GradientRepeat, context.Options.GradientAlphaOnly,
+            context.Document.Selection.IsEmpty ? null : context.Document.Selection, context.Options.GradientOpacity);
+        KeepTransparency(context, region);
+        AnyChange = Length >= 1;
+        Dirty = region;
+        context.Invalidate?.Invoke(region);
+    }
+
+    public void Commit(ToolContext context)
+    {
         Active = false;
-        if (Before is null) return;
-        context.ActiveLayer.Surface.CopyPixelsFrom(Before);
-        RenderGradient(context, pointer);
-        AnyChange = true;
-        Dirty = context.Document.BoundsForSelectionOrAll();
-        context.InvalidateAll();
+        _drag = DragMode.None;
         CommitStroke(context);
     }
 
-    private void RenderGradient(ToolContext context, PointerInput pointer)
+    public override void Cancel(ToolContext context)
     {
-        double x0 = Start.X, y0 = Start.Y, x1 = pointer.X, y1 = pointer.Y;
-        if (pointer.Shift)
-        {
-            double angle = Math.Round(Math.Atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * (Math.PI / 4);
-            double len = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-            x1 = x0 + Math.Cos(angle) * len;
-            y1 = y0 + Math.Sin(angle) * len;
-        }
-        GradientEngine.Render(context.ActiveLayer.Surface, x0, y0, x1, y1, context.PrimaryColor, context.SecondaryColor,
-            context.Options.GradientType, context.Options.GradientRepeat, context.Options.GradientAlphaOnly,
-            context.Document.Selection.IsEmpty ? null : context.Document.Selection);
+        _drag = DragMode.None;
+        base.Cancel(context);
+        context.InvalidateAll();
+    }
+
+    public override void DrawOverlay(ToolOverlay overlay)
+    {
+        if (!Active || Before is null) return;
+        overlay.Lines.Add((_x0, _y0, _x1, _y1));
+        overlay.Points.Add((_x0, _y0));
+        overlay.Points.Add((_x1, _y1));
+    }
+
+    /// <summary>Whether a press here would adjust the gradient instead of starting a new one.</summary>
+    public bool IsOverHandle(double x, double y, double zoom)
+    {
+        _zoom = Math.Max(0.01, zoom);
+        return Active && Before is not null && HitTest(x, y) != DragMode.None;
+    }
+
+    private double Length => Math.Sqrt((_x1 - _x0) * (_x1 - _x0) + (_y1 - _y0) * (_y1 - _y0));
+
+    private DragMode HitTest(double x, double y)
+    {
+        double reach = 10 / _zoom;
+        if (Distance(x, y, _x1, _y1) <= reach) return DragMode.End;
+        if (Distance(x, y, _x0, _y0) <= reach) return DragMode.Start;
+        double dx = _x1 - _x0, dy = _y1 - _y0, lengthSq = dx * dx + dy * dy;
+        if (lengthSq < 1e-6) return DragMode.None;
+        double t = Math.Clamp(((x - _x0) * dx + (y - _y0) * dy) / lengthSq, 0, 1);
+        return Distance(x, y, _x0 + dx * t, _y0 + dy * t) <= reach * 0.7 ? DragMode.Line : DragMode.None;
+    }
+
+    private static double Distance(double ax, double ay, double bx, double by) => Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+
+    private static (double X, double Y) Snap(double fromX, double fromY, PointerInput pointer)
+    {
+        if (!pointer.Shift) return (pointer.X, pointer.Y);
+        const double step = Math.PI / 12;
+        double angle = Math.Round(Math.Atan2(pointer.Y - fromY, pointer.X - fromX) / step) * step;
+        double length = Distance(pointer.X, pointer.Y, fromX, fromY);
+        return (fromX + Math.Cos(angle) * length, fromY + Math.Sin(angle) * length);
     }
 }
 
@@ -624,18 +807,21 @@ public sealed class CloneStampTool : StrokeToolBase
     private double _sourceX;
     private double _sourceY;
     private bool _hasSource;
+    private bool _hasOffset;
     private int _offsetX;
     private int _offsetY;
     private double _cursorX;
     private double _cursorY;
     private double _lastRadius = 5;
+    private byte[]? _coverage;
+    private Surface? _merged;
 
     public bool HasSource => _hasSource;
 
     public override string Id => "clone-stamp";
     public override string Name => "Clone Stamp";
     public override string Shortcut => "L";
-    public override string HelpText => "Ctrl+click to set the anchor point. Then, left click and draw to copy from it.";
+    public override string HelpText => "Ctrl+click to choose what to copy, then paint to copy it. Aligned keeps the same distance to the source across strokes.";
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
@@ -647,6 +833,7 @@ public sealed class CloneStampTool : StrokeToolBase
             _cursorY = pointer.Y;
             _lastRadius = Math.Max(0.5, context.Options.BrushWidth * 0.5);
             _hasSource = true;
+            _hasOffset = false;
             Active = false;
             context.ReportStatus?.Invoke($"Clone source set at ({(int)Math.Floor(pointer.X)}, {(int)Math.Floor(pointer.Y)}).");
             return;
@@ -659,49 +846,45 @@ public sealed class CloneStampTool : StrokeToolBase
         }
         base.Begin(context, pointer);
         BeginStroke(context, pointer);
-        _offsetX = (int)Math.Floor(_sourceX) - (int)Math.Floor(pointer.X);
-        _offsetY = (int)Math.Floor(_sourceY) - (int)Math.Floor(pointer.Y);
-        _cursorX = pointer.X;
-        _cursorY = pointer.Y;
-        _lastRadius = Math.Max(0.5, context.Options.BrushWidth * 0.5 * Math.Clamp(pointer.Pressure, 0.05, 1.0));
-        Clone(context, pointer.X, pointer.Y, pointer.Pressure);
+        if (!_hasOffset || !context.Options.CloneAligned)
+        {
+            _offsetX = (int)Math.Floor(_sourceX) - (int)Math.Floor(pointer.X);
+            _offsetY = (int)Math.Floor(_sourceY) - (int)Math.Floor(pointer.Y);
+            _hasOffset = true;
+        }
+        _coverage = new byte[context.Document.Width * context.Document.Height];
+        _merged = context.Options.CloneSampleAllLayers ? context.Document.Flatten() : null;
+        Stamp(context, pointer.X, pointer.Y, pointer);
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
         if (!_hasSource || Before is null) return;
-        double radius = Math.Max(0.5, context.Options.BrushWidth * 0.5 * Math.Clamp(pointer.Pressure, 0.05, 1.0));
-        _lastRadius = radius;
-        double dx = pointer.X - Last.X, dy = pointer.Y - Last.Y;
-        double dist = Math.Sqrt(dx * dx + dy * dy);
-        double spacing = Math.Max(0.5, radius * 0.25);
-        int steps = Math.Max(1, (int)Math.Ceiling(dist / spacing));
-        for (int i = 1; i <= steps; i++)
-        {
-            double t = i / (double)steps;
-            Clone(context, Last.X + dx * t, Last.Y + dy * t, pointer.Pressure);
-        }
-        _cursorX = pointer.X;
-        _cursorY = pointer.Y;
+        Stamp(context, Last.X, Last.Y, pointer);
         Last = pointer;
     }
 
     public override void End(ToolContext context, PointerInput pointer)
     {
         Active = false;
+        // The source marker follows an aligned stroke, showing where the next one will copy from.
+        if (_hasSource && _coverage is not null && context.Options.CloneAligned)
+            (_sourceX, _sourceY) = (Math.Floor(_cursorX) + _offsetX + 0.5, Math.Floor(_cursorY) + _offsetY + 0.5);
+        ReleaseBuffers();
         if (_hasSource) CommitStroke(context);
     }
 
     public override void Cancel(ToolContext context)
     {
-        if (Before is not null)
-        {
-            context.ActiveLayer.Surface.CopyPixelsFrom(Before);
-            context.InvalidateAll();
-            Before = null;
-            AnyChange = false;
-        }
-        Active = false;
+        ReleaseBuffers();
+        base.Cancel(context);
+    }
+
+    private void ReleaseBuffers()
+    {
+        _coverage = null;
+        _merged?.Dispose();
+        _merged = null;
     }
 
     public override void DrawOverlay(ToolOverlay overlay)
@@ -719,22 +902,18 @@ public sealed class CloneStampTool : StrokeToolBase
         }
     }
 
-    private void Clone(ToolContext context, double x, double y, double pressure)
+    private void Stamp(ToolContext context, double fromX, double fromY, PointerInput pointer)
     {
-        if (Before is null) return;
-        double radius = Math.Max(0.5, context.Options.BrushWidth * 0.5 * Math.Clamp(pressure, 0.05, 1.0));
-        var r = BrushEngine.CloneStamp(
-            context.ActiveLayer.Surface,
-            Before,
-            x, y,
-            _offsetX, _offsetY,
-            radius,
-            context.Options.BrushHardness,
-            context.Options.Antialiasing,
-            context.Options.BlendMode,
-            context.Options.Opacity,
-            context.Document.Selection.IsEmpty ? null : context.Document.Selection);
-        MarkDirty(context, r);
+        if (Before is null || _coverage is null) return;
+        _cursorX = pointer.X;
+        _cursorY = pointer.Y;
+        _lastRadius = Math.Max(0.5, context.Options.BrushWidth * 0.5 * Math.Clamp(pointer.Pressure, 0.05, 1.0));
+        MarkDirty(context, BrushEngine.CloneStroke(
+            context.ActiveLayer.Surface, Before, _merged ?? Before, _coverage,
+            fromX, fromY, pointer.X, pointer.Y, _offsetX, _offsetY,
+            context.Options.BrushWidth, context.Options.BrushHardness, context.Options.Antialiasing,
+            context.Options.BlendMode, context.Options.Opacity,
+            context.Document.Selection.IsEmpty ? null : context.Document.Selection, pointer.Pressure));
     }
 }
 
@@ -870,7 +1049,9 @@ public sealed class RecolorTool : StrokeToolBase
                 AnyChange = true;
             }
         }
-        context.Invalidate?.Invoke(RectI.FromLtrb(minX, minY, maxX + 1, maxY + 1));
+        var touched = RectI.FromLtrb(minX, minY, maxX + 1, maxY + 1);
+        KeepTransparency(context, touched);
+        context.Invalidate?.Invoke(touched);
     }
 
     private static bool MatchesTarget(ColorBgra c, ColorBgra target, int tolerance, double thresholdSq)

@@ -14,7 +14,7 @@ public static class Resampler
         return algorithm switch
         {
             ResamplingAlgorithm.NearestNeighbor => Nearest(source, width, height),
-            ResamplingAlgorithm.SuperSampling or ResamplingAlgorithm.AdaptiveBestQuality => AreaAverage(source, width, height),
+            ResamplingAlgorithm.SuperSampling or ResamplingAlgorithm.AdaptiveBestQuality => Adaptive(source, width, height, gammaCorrect),
             ResamplingAlgorithm.Lanczos3 => Separable(source, width, height, Lanczos3, 3, gammaCorrect),
             ResamplingAlgorithm.CubicSmooth => Separable(source, width, height, Bspline, 2, gammaCorrect),
             ResamplingAlgorithm.Cubic or ResamplingAlgorithm.Bicubic or ResamplingAlgorithm.AdaptiveHighQuality => Separable(source, width, height, CatmullRom, 2, gammaCorrect),
@@ -38,38 +38,33 @@ public static class Resampler
         return result;
     }
 
-    private static Surface AreaAverage(Surface source, int width, int height)
+    /// <summary>
+    /// The best filter for the direction: shrinking averages exactly the area each new pixel covers, enlarging
+    /// interpolates (bicubic). Averaging while enlarging would only repeat pixels and look like Nearest Neighbor.
+    /// </summary>
+    private static Surface Adaptive(Surface source, int width, int height, bool gammaCorrect)
+        => Separable(source, width, height, AdaptiveTaps(source.Width, width), AdaptiveTaps(source.Height, height), gammaCorrect);
+
+    private static Taps[] AdaptiveTaps(int from, int to) => to < from ? AreaTaps(from, to) : BuildTaps(from, to, CatmullRom, 2);
+
+    private static Taps[] AreaTaps(int from, int to)
     {
-        var result = new Surface(width, height);
-        double sw = source.Width / (double)width;
-        double sh = source.Height / (double)height;
-        for (int y = 0; y < height; y++)
+        var taps = new Taps[to];
+        double scale = from / (double)to;
+        for (int i = 0; i < to; i++)
         {
-            int y0 = (int)Math.Floor(y * sh), y1 = Math.Max(y0 + 1, (int)Math.Ceiling((y + 1) * sh));
-            for (int x = 0; x < width; x++)
+            double start = i * scale, end = Math.Min(from, (i + 1) * scale);
+            int first = (int)start, last = Math.Min(from - 1, (int)Math.Ceiling(end) - 1);
+            var index = new int[last - first + 1];
+            var weight = new double[index.Length];
+            for (int k = 0; k < index.Length; k++)
             {
-                int x0 = (int)Math.Floor(x * sw), x1 = Math.Max(x0 + 1, (int)Math.Ceiling((x + 1) * sw));
-                double b = 0, g = 0, r = 0, a = 0;
-                int count = 0;
-                for (int sy = y0; sy < Math.Min(y1, source.Height); sy++)
-                {
-                    for (int sx = x0; sx < Math.Min(x1, source.Width); sx++)
-                    {
-                        var c = source[sx, sy];
-                        double aa = c.A / 255.0;
-                        b += c.B * aa; g += c.G * aa; r += c.R * aa; a += aa;
-                        count++;
-                    }
-                }
-                if (count == 0 || a <= 0) { result[x, y] = ColorBgra.Transparent; continue; }
-                result[x, y] = new ColorBgra(
-                    (byte)Math.Clamp((int)Math.Round(b / a), 0, 255),
-                    (byte)Math.Clamp((int)Math.Round(g / a), 0, 255),
-                    (byte)Math.Clamp((int)Math.Round(r / a), 0, 255),
-                    (byte)Math.Clamp((int)Math.Round(a / count * 255), 0, 255));
+                index[k] = first + k;
+                weight[k] = (Math.Min(end, first + k + 1) - Math.Max(start, first + k)) / (end - start);
             }
+            taps[i] = new Taps(index, weight);
         }
-        return result;
+        return taps;
     }
 
     private delegate double Kernel(double x);
@@ -151,16 +146,16 @@ public static class Resampler
     /// first when <paramref name="gammaCorrect"/> is set.
     /// </summary>
     private static Surface Separable(Surface source, int width, int height, Kernel kernel, double support, bool gammaCorrect)
+        => Separable(source, width, height, BuildTaps(source.Width, width, kernel, support), BuildTaps(source.Height, height, kernel, support), gammaCorrect);
+
+    private static Surface Separable(Surface source, int width, int height, Taps[] xTaps, Taps[] yTaps, bool gammaCorrect)
     {
         int sw = source.Width, sh = source.Height;
         var toLinear = new double[256];
         for (int i = 0; i < 256; i++) toLinear[i] = gammaCorrect ? Math.Pow(i / 255.0, 2.2) : i / 255.0;
 
-        var xTaps = BuildTaps(sw, width, kernel, support);
-        var yTaps = BuildTaps(sh, height, kernel, support);
-
         // Horizontal pass: source rows -> width columns, premultiplied B,G,R,A.
-        var horizontal = new double[width * sh * 4];
+        var horizontal = new float[width * sh * 4]; // float: half the memory, still far finer than 8 bits
         var src = source.Pixels;
         Parallel.For(0, sh, y =>
         {
@@ -180,7 +175,7 @@ public static class Resampler
                     a += ca;
                 }
                 int o = (y * width + x) * 4;
-                horizontal[o] = b; horizontal[o + 1] = g; horizontal[o + 2] = r; horizontal[o + 3] = a;
+                horizontal[o] = (float)b; horizontal[o + 1] = (float)g; horizontal[o + 2] = (float)r; horizontal[o + 3] = (float)a;
             }
         });
 
@@ -216,6 +211,35 @@ public static class Resampler
 /// <summary>Whole-image geometry operations.</summary>
 public static class ImageOps
 {
+    /// <summary>
+    /// The part of a picture that is not border: what is not transparent or, when nothing at the edge is, what differs
+    /// from the colour of the corners. Empty when that leaves nothing.
+    /// </summary>
+    public static RectI ContentBounds(Surface source, int tolerance = 8)
+    {
+        var corner = source[0, 0];
+        bool Differs(ColorBgra c) => Math.Abs(c.A - corner.A) > tolerance || Math.Abs(c.R - corner.R) > tolerance || Math.Abs(c.G - corner.G) > tolerance || Math.Abs(c.B - corner.B) > tolerance;
+        var opaque = Bounds(c => c.A != 0);
+        return opaque != source.Bounds || corner.A == 0 ? opaque : Bounds(Differs);
+
+        RectI Bounds(Func<ColorBgra, bool> counts)
+        {
+            int left = source.Width, top = source.Height, right = -1, bottom = -1;
+            for (int y = 0; y < source.Height; y++)
+            {
+                int first = 0, last = source.Width - 1;
+                while (first <= last && !counts(source[first, y])) first++;
+                if (first > last) continue;
+                while (!counts(source[last, y])) last--;
+                left = Math.Min(left, first);
+                right = Math.Max(right, last);
+                top = Math.Min(top, y);
+                bottom = y;
+            }
+            return right < 0 ? RectI.Empty : RectI.FromLtrb(left, top, right + 1, bottom + 1);
+        }
+    }
+
     public static Surface FlipHorizontal(Surface source)
     {
         var result = new Surface(source.Width, source.Height);

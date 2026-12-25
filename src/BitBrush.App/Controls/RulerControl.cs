@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using BitBrush.Core;
 
@@ -15,6 +16,7 @@ public enum RulerOrientation
 /// <summary>High-contrast image-space ruler with 3-tier subdivisions, document extent band, and live cursor marker.</summary>
 public sealed class RulerControl : Control
 {
+    private static readonly IBrush GuideBrush = new SolidColorBrush(Color.FromRgb(6, 182, 212));
     private static readonly IBrush ExtentAccent = new SolidColorBrush(Color.FromRgb(59, 130, 246));
 
     // Ticks and labels only change when the view, size, unit or theme changes. They are cached as geometry and
@@ -29,6 +31,60 @@ public sealed class RulerControl : Control
     public MeasurementUnit Unit { get; set; } = MeasurementUnit.Pixel;
     public double Dpi { get; set; } = 96;
     public double? CursorPos { get; set; }
+    public bool ShowGuides { get; set; } = true;
+
+    /// <summary>A guide is being dragged from here, at a position on the canvas.</summary>
+    public event Action<Point>? GuidePressed;
+    public event Action<Point>? GuideMoved;
+    public event Action? GuideReleased;
+    private bool _pressed, _dragging;
+    private Point _pressedAt;
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (Canvas?.Document is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _pressed = true;
+        _dragging = false;
+        _pressedAt = e.GetPosition(Canvas);
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_pressed || Canvas is null) return;
+        var at = e.GetPosition(Canvas);
+        if (!_dragging)
+        {
+            // A click on the ruler must not move a guide.
+            if (Math.Abs(at.X - _pressedAt.X) + Math.Abs(at.Y - _pressedAt.Y) < 3) return;
+            _dragging = true;
+            GuidePressed?.Invoke(_pressedAt);
+        }
+        GuideMoved?.Invoke(at);
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        EndDrag();
+        e.Pointer.Capture(null);
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        bool dragged = _dragging;
+        _pressed = _dragging = false;
+        if (dragged) GuideReleased?.Invoke();
+    }
 
     public RulerControl()
     {
@@ -106,6 +162,18 @@ public sealed class RulerControl : Control
         {
             context.DrawLine(accentPen, new Point(0, docStart), new Point(Bounds.Width, docStart));
             context.DrawLine(accentPen, new Point(0, docEnd), new Point(Bounds.Width, docEnd));
+        }
+
+        if (ShowGuides)
+        {
+            // The mark to take hold of a guide that crosses this ruler.
+            foreach (var guide in Canvas.Document.Guides.Where(g => g.Vertical == horizontal))
+            {
+                double at = Math.Round(offset + guide.Position * zoom) + 0.5;
+                context.DrawGeometry(GuideBrush, null, new PolylineGeometry(horizontal
+                    ? new[] { new Point(at - 5, 0), new Point(at + 5, 0), new Point(at, 9) }
+                    : new[] { new Point(0, at - 5), new Point(0, at + 5), new Point(9, at) }, true));
+            }
         }
 
         if (CursorPos is { } pos)

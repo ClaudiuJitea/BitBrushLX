@@ -101,6 +101,7 @@ build BitBrushLX in Release and refresh them:
 | `REA-INVENTORY.md` | REA managed inventory of the 38 BoltBait and 18 dpy DLLs (assemblies, versions, hashes) |
 | `shared/Compat/` | Pixel maths, blend modes and the paint-tool session shared by several plugins |
 | `shared/Kernels/` | Disk kernels and colour helpers shared by the photo and blur plugins |
+| `shared/Text/` | Text drawn with the host's SkiaSharp: fonts, wrapping, fitting; used by the BoltBait and dpy packs |
 | `dist/` | Prebuilt plugin binaries |
 | `lib/` | BitBrushLX host contract assemblies the plugins compile against |
 | `tests/Smoke/` | Load-and-render smoke test |

@@ -62,7 +62,7 @@ internal static class Headless
             };
             thread.Start();
             ready.Wait(TimeSpan.FromSeconds(60));
-            if (failure is not null) throw failure;
+            if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); // keeps the stack trace
 
             _uiThread = thread;
         }
@@ -78,6 +78,7 @@ internal static class Headless
         {
             try
             {
+                App.Settings = new(); // a closing window saves its tool options; the next test must not start from them
                 action();
             }
             catch (Exception ex)
@@ -93,7 +94,7 @@ internal static class Headless
         {
             throw new TimeoutException("Timed out waiting for the UI thread.");
         }
-        if (failure is not null) throw failure;
+        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); // keeps the stack trace
     }
 
     public static T Run<T>(Func<T> func)

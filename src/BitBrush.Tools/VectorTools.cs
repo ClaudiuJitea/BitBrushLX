@@ -1,5 +1,6 @@
 using System.Numerics;
 using BitBrush.Core;
+using BitBrush.History;
 
 namespace BitBrush.Tools;
 
@@ -7,7 +8,7 @@ namespace BitBrush.Tools;
 /// Interactive vector shape tool supporting post-draw move, 8-handle resize, rotation handle,
 /// and live color/option updates before committing on Enter, Apply, tool switch, or clicking outside.
 /// </summary>
-public sealed class ShapesTool : StrokeToolBase
+public sealed class ShapesTool : StrokeToolBase, IPendingCommitTool, IZoomAwareTool
 {
     public override bool CoalescesMoves => true;
 
@@ -29,6 +30,23 @@ public sealed class ShapesTool : StrokeToolBase
     private bool _rightButton;
     private double _lastZoom = 1.0;
 
+    public void SetViewZoom(double zoom) => _lastZoom = Math.Max(0.05, zoom);
+
+    // Half the painted outline, or 0 when only the interior is painted.
+    private double _outlineReach;
+    // Where in a handle the drag started, so that the edge follows the pointer without a jump.
+    private double _grabX;
+    private double _grabY;
+
+    /// <summary>
+    /// How far the frame with the handles lies outside the shape. On top of a thin outline it would hide it, and a red
+    /// rectangle would look blue until it is finished.
+    /// </summary>
+    private double FrameMargin => _outlineReach > 0 ? _outlineReach + 4 / _lastZoom : 0;
+
+    private double FrameWidth => _w + 2 * FrameMargin;
+    private double FrameHeight => _h + 2 * FrameMargin;
+
     public double AngleDegrees => _angle * 180.0 / Math.PI;
     public Action? ShapeTransformChanged { get; set; }
 
@@ -42,7 +60,7 @@ public sealed class ShapesTool : StrokeToolBase
         _lastZoom = Math.Max(0.05, context.ViewZoom);
         if (Active && _hasShape && Before is not null)
         {
-            double hitRadius = Math.Max(8.0, 11.0 / Math.Max(0.05, _lastZoom));
+            double hitRadius = 11.0 / _lastZoom;
             var (rx, ry) = GetRotateHandleWorld();
             if (DistSq(pointer.X, pointer.Y, rx, ry) <= hitRadius * hitRadius)
             {
@@ -52,7 +70,8 @@ public sealed class ShapesTool : StrokeToolBase
             }
 
             var (lx, ly) = WorldToLocal(pointer.X, pointer.Y);
-            bool inside = Math.Abs(lx) <= _w * 0.5 + 6 && Math.Abs(ly) <= _h * 0.5 + 6;
+            double slack = 6 / _lastZoom;
+            bool inside = Math.Abs(lx) <= FrameWidth * 0.5 + slack && Math.Abs(ly) <= FrameHeight * 0.5 + slack;
             bool tinyShape = _w < hitRadius * 2.5 || _h < hitRadius * 2.5;
             bool nearHandle = HitTestResizeHandle(pointer.X, pointer.Y, hitRadius) >= 0;
 
@@ -76,6 +95,7 @@ public sealed class ShapesTool : StrokeToolBase
                 _startH = _h;
                 _startAngle = _angle;
                 var (hx, hy) = GetLocalHandle(hit, _w, _h);
+                (_grabX, _grabY) = (lx - hx, ly - hy);
                 var (oppX, oppY) = LocalToWorld(-hx, -hy);
                 _dragAnchorX = oppX;
                 _dragAnchorY = oppY;
@@ -85,6 +105,7 @@ public sealed class ShapesTool : StrokeToolBase
             Commit(context);
         }
 
+        pointer = Snapped(context, pointer);
         base.Begin(context, pointer);
         Before = context.ActiveLayer.Surface.Clone();
         Dirty = RectI.Empty;
@@ -108,6 +129,10 @@ public sealed class ShapesTool : StrokeToolBase
     {
         if (!Active || Before is null || _dragMode == DragMode.None) return;
         _lastZoom = Math.Max(0.05, context.ViewZoom);
+        // The frame with the handles is a little larger than the shape; what has to lie on the line is the shape.
+        if (_dragMode == DragMode.DrawNew) pointer = Snapped(context, pointer);
+        else if (_dragMode == DragMode.Handle && _startAngle == 0) pointer = Snapped(context, pointer with { X = pointer.X - _grabX, Y = pointer.Y - _grabY });
+        double grabX = _dragMode == DragMode.Handle && _startAngle == 0 ? 0 : _grabX, grabY = _dragMode == DragMode.Handle && _startAngle == 0 ? 0 : _grabY;
 
         switch (_dragMode)
         {
@@ -134,6 +159,14 @@ public sealed class ShapesTool : StrokeToolBase
             case DragMode.Move:
                 _cx = pointer.X - _dragAnchorX;
                 _cy = pointer.Y - _dragAnchorY;
+                if (context.SnapLines?.Invoke() is { } lines)
+                {
+                    double cos = Math.Abs(Math.Cos(_angle)), sin = Math.Abs(Math.Sin(_angle));
+                    double halfW = (_w * cos + _h * sin) / 2, halfH = (_w * sin + _h * cos) / 2;
+                    var (dx, dy) = lines.Box(_cx - halfW, _cy - halfH, _cx + halfW, _cy + halfH);
+                    _cx += dx;
+                    _cy += dy;
+                }
                 break;
             case DragMode.Rotate:
             {
@@ -149,8 +182,8 @@ public sealed class ShapesTool : StrokeToolBase
             case DragMode.Handle:
             {
                 double cos = Math.Cos(_startAngle), sin = Math.Sin(_startAngle);
-                double px = (pointer.X - _dragAnchorX) * cos + (pointer.Y - _dragAnchorY) * sin;
-                double py = -(pointer.X - _dragAnchorX) * sin + (pointer.Y - _dragAnchorY) * cos;
+                double px = (pointer.X - _dragAnchorX) * cos + (pointer.Y - _dragAnchorY) * sin - grabX;
+                double py = -(pointer.X - _dragAnchorX) * sin + (pointer.Y - _dragAnchorY) * cos - grabY;
                 bool resizesX = _handleIndex is 0 or 2 or 3 or 4 or 6 or 7;
                 bool resizesY = _handleIndex is 0 or 1 or 2 or 4 or 5 or 6;
                 double dxLocal = resizesX ? px : 0;
@@ -251,10 +284,11 @@ public sealed class ShapesTool : StrokeToolBase
     public override void DrawOverlay(ToolOverlay overlay)
     {
         if (!Active || !_hasShape || _w < 1 || _h < 1) return;
-        var tl = LocalToWorld(-_w * 0.5, -_h * 0.5);
-        var tr = LocalToWorld(_w * 0.5, -_h * 0.5);
-        var br = LocalToWorld(_w * 0.5, _h * 0.5);
-        var bl = LocalToWorld(-_w * 0.5, _h * 0.5);
+        double w = FrameWidth, h = FrameHeight;
+        var tl = LocalToWorld(-w * 0.5, -h * 0.5);
+        var tr = LocalToWorld(w * 0.5, -h * 0.5);
+        var br = LocalToWorld(w * 0.5, h * 0.5);
+        var bl = LocalToWorld(-w * 0.5, h * 0.5);
         overlay.Lines.Add((tl.X, tl.Y, tr.X, tr.Y));
         overlay.Lines.Add((tr.X, tr.Y, br.X, br.Y));
         overlay.Lines.Add((br.X, br.Y, bl.X, bl.Y));
@@ -262,12 +296,12 @@ public sealed class ShapesTool : StrokeToolBase
 
         for (int i = 0; i < 8; i++)
         {
-            var (lx, ly) = GetLocalHandle(i, _w, _h);
+            var (lx, ly) = GetLocalHandle(i, w, h);
             var (wx, wy) = LocalToWorld(lx, ly);
             overlay.Points.Add((wx, wy));
         }
 
-        var topMid = LocalToWorld(0, -_h * 0.5);
+        var topMid = LocalToWorld(0, -h * 0.5);
         var rot = GetRotateHandleWorld();
         overlay.Lines.Add((topMid.X, topMid.Y, rot.X, rot.Y));
         overlay.Points.Add((rot.X, rot.Y));
@@ -307,17 +341,19 @@ public sealed class ShapesTool : StrokeToolBase
         _geometryBounds = PolygonBounds(poly, context.ActiveLayer.Surface.Bounds)
             .Inflate((int)Math.Ceiling(Math.Max(1, context.Options.PenWidth)) + 2);
 
+        _outlineReach = context.Options.ShapeDrawType is ShapeDrawType.Outline or ShapeDrawType.Both ? Math.Max(1, context.Options.PenWidth) * 0.5 : 0;
+
         var bounds = RectI.Empty;
         if (context.Options.ShapeDrawType is ShapeDrawType.Interior or ShapeDrawType.Both)
         {
-            ShapeRenderer.Fill(context.ActiveLayer.Surface, poly, fillColor, context.Options.BlendMode, context.Options.Opacity,
+            ShapeRenderer.Fill(context.ActiveLayer.Surface, poly, fillColor, context.Options.ShapeBlendMode, context.Options.ShapeOpacity,
                 context.Options.Antialiasing, clip);
             bounds = bounds.Union(PolygonBounds(poly, context.ActiveLayer.Surface.Bounds));
         }
         if (context.Options.ShapeDrawType is ShapeDrawType.Outline or ShapeDrawType.Both)
         {
             bounds = bounds.Union(ShapeRenderer.Outline(context.ActiveLayer.Surface, poly, Math.Max(1, context.Options.PenWidth), strokeColor,
-                context.Options.BlendMode, context.Options.Opacity, context.Options.Antialiasing, clip, context.Options.DashStyle,
+                context.Options.ShapeBlendMode, context.Options.ShapeOpacity, context.Options.Antialiasing, clip, context.Options.DashStyle,
                 context.Options.StartCap, context.Options.EndCap));
         }
         Dirty = Dirty.Union(bounds);
@@ -341,8 +377,8 @@ public sealed class ShapesTool : StrokeToolBase
 
     private (double X, double Y) GetRotateHandleWorld()
     {
-        double stem = Math.Max(18.0, 22.0 / Math.Max(0.1, _lastZoom));
-        return LocalToWorld(0, -_h * 0.5 - stem);
+        double stem = 22.0 / Math.Max(0.1, _lastZoom);
+        return LocalToWorld(0, -FrameHeight * 0.5 - stem);
     }
 
     private int HitTestResizeHandle(double x, double y, double radius)
@@ -351,7 +387,7 @@ public sealed class ShapesTool : StrokeToolBase
         int best = -1;
         for (int i = 0; i < 8; i++)
         {
-            var (lx, ly) = GetLocalHandle(i, _w, _h);
+            var (lx, ly) = GetLocalHandle(i, FrameWidth, FrameHeight);
             var (wx, wy) = LocalToWorld(lx, ly);
             double dSq = DistSq(x, y, wx, wy);
             if (dSq <= bestSq)
@@ -392,7 +428,7 @@ public sealed class ShapesTool : StrokeToolBase
         => (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2);
 }
 
-public sealed class LineCurveTool : StrokeToolBase
+public sealed class LineCurveTool : StrokeToolBase, IPendingCommitTool, IZoomAwareTool
 {
     public override bool CoalescesMoves => true;
 
@@ -408,6 +444,9 @@ public sealed class LineCurveTool : StrokeToolBase
     private double _rotateStartPointerAngle;
     private double _rotateStartChordAngle;
     private double _lastZoom = 1.0;
+
+    public void SetViewZoom(double zoom) => _lastZoom = Math.Max(0.05, zoom);
+
 
     public override string Id => "line-curve";
     public override string Name => "Line / Curve";
@@ -437,7 +476,7 @@ public sealed class LineCurveTool : StrokeToolBase
         _lastZoom = Math.Max(0.05, context.ViewZoom);
         if (Active && _hasCurve && Before is not null)
         {
-            double hitRadius = Math.Max(8.0, 11.0 / _lastZoom);
+            double hitRadius = 11.0 / _lastZoom;
             int hit = HitTestNub(pointer.X, pointer.Y, hitRadius);
             if (hit >= 0)
             {
@@ -458,6 +497,7 @@ public sealed class LineCurveTool : StrokeToolBase
             Commit(context);
         }
 
+        pointer = Snapped(context, pointer);
         base.Begin(context, pointer);
         Before = context.ActiveLayer.Surface.Clone();
         Dirty = RectI.Empty;
@@ -478,6 +518,7 @@ public sealed class LineCurveTool : StrokeToolBase
         if (!Active || Before is null || _dragIndex < 0) return;
 
         _lastZoom = Math.Max(0.05, context.ViewZoom);
+        if (_dragIndex != RotateIndex) pointer = Snapped(context, pointer);
         var target = new Vector2((float)pointer.X, (float)pointer.Y);
         if (_dragIndex == RotateIndex)
         {
@@ -598,7 +639,7 @@ public sealed class LineCurveTool : StrokeToolBase
 
     /// <summary>Whether a point lies on the rotate handle, for the canvas to pick a cursor.</summary>
     public bool IsOverRotateHandle(double x, double y, double zoom)
-        => HitTestRotateHandle(x, y, Math.Max(8.0, 11.0 / Math.Max(0.05, zoom)));
+        => HitTestRotateHandle(x, y, 11.0 / Math.Max(0.05, zoom));
 
     private bool HitTestRotateHandle(double x, double y, double radius)
     {
@@ -623,7 +664,7 @@ public sealed class LineCurveTool : StrokeToolBase
         var normal = len < 1e-3f ? new Vector2(0, -1) : new Vector2(dir.Y, -dir.X) / len;
         float reach = 0;
         foreach (var p in _pts) reach = Math.Max(reach, Vector2.Dot(p - pivot, normal));
-        float stem = (float)Math.Max(18.0, 26.0 / Math.Max(0.1, _lastZoom));
+        float stem = (float)(26.0 / Math.Max(0.1, _lastZoom));
         return pivot + normal * (reach + stem);
     }
 
@@ -683,7 +724,7 @@ public sealed class LineCurveTool : StrokeToolBase
     private void RenderCurve(ToolContext context)
     {
         var rect = ShapeRenderer.DrawCurve(context.ActiveLayer.Surface, _pts,
-            Math.Max(1, context.Options.PenWidth), PaintColor, context.Options.BlendMode, context.Options.Opacity,
+            Math.Max(1, context.Options.PenWidth), PaintColor, context.Options.ShapeBlendMode, context.Options.ShapeOpacity,
             context.Options.Antialiasing, context.Document.Selection.IsEmpty ? null : context.Document.Selection,
             context.Options.DashStyle, context.Options.StartCap, context.Options.EndCap, context.Options.CapSize / 100.0);
         Dirty = Dirty.Union(rect);
@@ -707,7 +748,7 @@ public enum TextKeyAction
 /// <summary>
 /// Interactive on-canvas text tool with live typing, caret navigation, font/style updates, and drag-to-reposition.
 /// </summary>
-public sealed class TextTool : StrokeToolBase
+public sealed class TextTool : StrokeToolBase, IPendingCommitTool, IZoomAwareTool
 {
     public override bool CoalescesMoves => true;
 
@@ -730,11 +771,21 @@ public sealed class TextTool : StrokeToolBase
     private double _rotatePivotX;
     private double _rotatePivotY;
     private double _lastZoom = 1.0;
+    private bool _dragged;
+
+    // The text layer that is being made or edited; null while typing onto the pixels of a layer.
+    private Layer? _own;
+    private bool _isNew;
+    private int _returnTo; // the layer that was active before a new one was made
+    private bool _returnToMask; // and whether its mask was being painted on
+
+    public void SetViewZoom(double zoom) => _lastZoom = Math.Max(0.05, zoom);
+
 
     public override string Id => "text";
     public override string Name => "Text";
     public override string Shortcut => "T";
-    public override string HelpText => "Click the canvas and type. Drag text to move, the round handle to rotate (Shift snaps to 15°), Ctrl+Enter to apply, Esc to cancel.";
+    public override string HelpText => "Click the canvas and type, or click a text to edit it. Drag to move, the round handle to rotate (Shift snaps to 15°), Ctrl+Enter to apply, Esc to cancel.";
 
     /// <summary>Rotation of the text in degrees clockwise (0–360).</summary>
     public double AngleDegrees => ((_angle * 180.0 / Math.PI % 360) + 360) % 360;
@@ -742,11 +793,15 @@ public sealed class TextTool : StrokeToolBase
     /// <summary>Raised when the text is rotated, placed, committed or cancelled.</summary>
     public Action? TextTransformChanged { get; set; }
 
+    /// <summary>Raised when an existing text was opened, whose font and style are now the current ones.</summary>
+    public Action? StyleLoaded { get; set; }
+
     public bool CanRotate => Active && Before is not null;
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
         _lastZoom = Math.Max(0.05, context.ViewZoom);
+        _dragged = false;
         if (Active && Before is not null)
         {
             if (IsOverRotateHandle(pointer.X, pointer.Y, context.ViewZoom))
@@ -758,7 +813,8 @@ public sealed class TextTool : StrokeToolBase
                 return;
             }
             var (lx, ly) = WorldToLocal(pointer.X, pointer.Y);
-            bool insideBox = lx >= -10 && lx <= _boxWidth + 10 && ly >= -10 && ly <= _boxHeight + 10;
+            double slack = 10 / _lastZoom;
+            bool insideBox = lx >= -slack && lx <= _boxWidth + slack && ly >= -slack && ly <= _boxHeight + slack;
             if (insideBox)
             {
                 _dragging = true;
@@ -766,23 +822,36 @@ public sealed class TextTool : StrokeToolBase
                 _dragOffsetY = pointer.Y - _anchorY;
                 return;
             }
-            if (!string.IsNullOrEmpty(context.Options.TextContent))
-            {
-                Commit(context);
-            }
-            else
-            {
-                Cancel(context);
-            }
+            Commit(context);
+        }
+
+        // Without layers of its own, text goes wherever painting goes: also onto a mask.
+        bool ownLayer = context.Options.TextOwnLayer;
+        bool onMask = !ownLayer && context.ActiveLayer != context.Document.ActiveLayer;
+        if (!onMask && FindText(context, pointer.X, pointer.Y) is { } found)
+        {
+            Edit(context, found);
+            return;
         }
 
         var sel = context.Document.Selection;
         int px = (int)Math.Floor(pointer.X), py = (int)Math.Floor(pointer.Y);
-        if (!sel.IsEmpty && (uint)px < (uint)sel.Width && (uint)py < (uint)sel.Height && sel[px, py] == 0)
+        if (!ownLayer && !sel.IsEmpty && (uint)px < (uint)sel.Width && (uint)py < (uint)sel.Height && sel[px, py] == 0)
             context.ReportStatus?.Invoke("Text is clipped to the selection and won't show outside it. Deselect (Ctrl+D) to type anywhere.");
 
         base.Begin(context, pointer);
-        Before = context.ActiveLayer.Surface.Clone();
+        if (ownLayer)
+        {
+            var document = context.Document;
+            _returnTo = document.ActiveLayerIndex;
+            _returnToMask = document.ActiveLayer.EditMask;
+            _own = new Layer(document.Width, document.Height, Name);
+            _isNew = true;
+            document.AddLayer(_own, _returnTo + 1);
+            context.LayersChanged?.Invoke();
+        }
+        // The new layer is empty and goes away again when the text is cancelled, so there is nothing to remember.
+        Before = ownLayer ? new Surface(1, 1) : context.ActiveLayer.Surface.Clone();
         Dirty = RectI.Empty;
         PreviewDamage = RectI.Empty;
         _anchorX = pointer.X;
@@ -798,17 +867,95 @@ public sealed class TextTool : StrokeToolBase
         TextTransformChanged?.Invoke();
     }
 
+    /// <summary>The topmost visible text layer whose text lies under a point.</summary>
+    private Layer? FindText(ToolContext context, double x, double y)
+    {
+        if (context.TextMeasurer is null) return null;
+        for (int i = context.Document.LayerCount - 1; i >= 0; i--)
+        {
+            var layer = context.Document.Layers[i];
+            if (!layer.IsShown || layer.Text is not { } text) continue;
+            var size = context.TextMeasurer(new TextRenderRequest(text.Content, text.FontFamily, text.FontSize, text.Bold, text.Italic, text.Underline, text.Alignment, text.Rendering, text.Color), 0);
+            var (sin, cos) = Math.SinCos(text.AngleDegrees * Math.PI / 180);
+            double dx = x - text.X, dy = y - text.Y;
+            double lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
+            if (lx >= 0 && ly >= 0 && lx <= size.Width && ly <= size.Height) return layer;
+        }
+        return null;
+    }
+
+    /// <summary>Open the text of a layer for editing again.</summary>
+    public void Edit(ToolContext context, Layer layer)
+    {
+        if (layer.Text is not { } text) return;
+        if (Active) Commit(context);
+        var document = context.Document;
+        for (int i = 0; i < document.LayerCount; i++)
+            if (ReferenceEquals(document.Layers[i], layer)) document.ActiveLayerIndex = i;
+        layer.EditMask = false;
+        Active = true;
+        _own = layer;
+        _isNew = false;
+        Before = layer.Surface.Clone();
+        PreviewDamage = layer.Surface.Bounds;
+        var o = context.Options;
+        (o.TextContent, o.FontFamily, o.FontSize) = (text.Content, text.FontFamily, text.FontSize);
+        (o.FontBold, o.FontItalic, o.FontUnderline) = (text.Bold, text.Italic, text.Underline);
+        (o.TextAlignment, o.TextRendering) = (text.Alignment, text.Rendering);
+        PaintColor = text.Color;
+        (_anchorX, _anchorY, _angle) = (text.X, text.Y, text.AngleDegrees * Math.PI / 180);
+        _caretIndex = text.Content.Length;
+        _dragging = false;
+        UpdateMetrics(context);
+        RedrawText(context);
+        context.LayersChanged?.Invoke();
+        StyleLoaded?.Invoke();
+        TextTransformChanged?.Invoke();
+    }
+
+    /// <summary>Put the caret at the character nearest to a point.</summary>
+    private void PlaceCaret(ToolContext context, double x, double y)
+    {
+        if (context.TextMeasurer is null) return;
+        const int MostCharacters = 2000;
+        var request = MakeRequest(context);
+        var (lx, ly) = WorldToLocal(x, y);
+        double best = double.MaxValue;
+        for (int i = 0; i <= Math.Min(request.Text.Length, MostCharacters); i++)
+        {
+            var m = context.TextMeasurer(request, i);
+            // The right line first, then the nearest gap between two characters in it.
+            double outside = Math.Max(0, Math.Max(m.CaretTop - ly, ly - m.CaretBottom));
+            double distance = outside * 1000 + Math.Abs(m.CaretX - lx);
+            if (distance >= best) continue;
+            best = distance;
+            _caretIndex = i;
+        }
+        UpdateMetrics(context);
+    }
+
     private void RedrawText(ToolContext context)
     {
-        var previous = RestorePreview(context);
+        RectI previous;
+        if (_own is null) previous = RestorePreview(context);
+        else
+        {
+            previous = PreviewDamage;
+            _own.Surface.Fill(previous, ColorBgra.Transparent);
+            Dirty = RectI.Empty;
+            AnyChange = false;
+        }
         if (!string.IsNullOrEmpty(context.Options.TextContent)) Render(context);
-        PublishPreview(context, previous, RectI.Empty);
+        if (_own is null) { PublishPreview(context, previous, RectI.Empty); return; }
+        PreviewDamage = Dirty.Inflate(2).Intersect(_own.Surface.Bounds);
+        context.Invalidate?.Invoke(previous.Union(PreviewDamage));
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
         if (!Active || Before is null) return;
         _lastZoom = Math.Max(0.05, context.ViewZoom);
+        _dragged = true;
         if (_rotating)
         {
             double target = _rotateStartAngle + Math.Atan2(pointer.Y - _rotatePivotY, pointer.X - _rotatePivotX) - _rotateStartPointerAngle;
@@ -826,12 +973,19 @@ public sealed class TextTool : StrokeToolBase
         if (!_dragging) return;
         _anchorX = pointer.X - _dragOffsetX;
         _anchorY = pointer.Y - _dragOffsetY;
+        if (_angle == 0 && context.SnapLines?.Invoke() is { } lines)
+        {
+            var (dx, dy) = lines.Box(_anchorX, _anchorY, _anchorX + _boxWidth, _anchorY + _boxHeight);
+            _anchorX += dx;
+            _anchorY += dy;
+        }
         RedrawText(context);
         Last = pointer;
     }
 
     public override void End(ToolContext context, PointerInput pointer)
     {
+        if (_dragging && !_dragged) PlaceCaret(context, pointer.X, pointer.Y);
         _dragging = false;
         _rotating = false;
         // Text stays editable on-canvas until Ctrl+Enter, clicking outside, or switching tools.
@@ -947,7 +1101,7 @@ public sealed class TextTool : StrokeToolBase
     public bool IsOverRotateHandle(double x, double y, double zoom)
     {
         if (!CanRotate) return false;
-        double r = Math.Max(8.0, 11.0 / Math.Max(0.05, zoom));
+        double r = 11.0 / Math.Max(0.05, zoom);
         var (hx, hy) = GetRotateHandleWorld();
         return (x - hx) * (x - hx) + (y - hy) * (y - hy) <= r * r;
     }
@@ -971,7 +1125,7 @@ public sealed class TextTool : StrokeToolBase
 
     private (double X, double Y) GetRotateHandleWorld()
     {
-        double stem = Math.Max(18.0, 26.0 / Math.Max(0.1, _lastZoom));
+        double stem = 26.0 / Math.Max(0.1, _lastZoom);
         return LocalToWorld(BoxWidth * 0.5, -stem);
     }
 
@@ -992,17 +1146,76 @@ public sealed class TextTool : StrokeToolBase
     public void Commit(ToolContext context)
     {
         if (!Active || Before is null) return;
-        if (string.IsNullOrEmpty(context.Options.TextContent))
+        bool empty = string.IsNullOrEmpty(context.Options.TextContent);
+        if (empty && (_own is null || _isNew))
         {
             Cancel(context);
             return;
         }
-        CommitStroke(context);
+        if (_own is null) CommitStroke(context);
+        else CommitLayer(context, _own, empty ? null : CurrentText(context));
+        Finish(context);
+    }
+
+    private LayerText CurrentText(ToolContext context)
+    {
+        var o = context.Options;
+        return new LayerText(o.TextContent, o.FontFamily, o.FontSize, o.FontBold, o.FontItalic, o.FontUnderline, o.TextAlignment, o.TextRendering,
+            PaintColor, _anchorX, _anchorY, Math.Round(_angle * 180 / Math.PI, 6));
+    }
+
+    /// <summary>A text layer is called after its first words, until someone gives it another name.</summary>
+    private static string NameFor(LayerText text)
+    {
+        string line = text.Content.Trim().Split('\n')[0].Trim();
+        return line.Length == 0 ? "Text" : line.Length > 24 ? line[..23].TrimEnd() + "…" : line;
+    }
+
+    private void CommitLayer(ToolContext context, Layer layer, LayerText? text)
+    {
+        var document = context.Document;
+        var old = layer.Text;
+        string oldName = layer.Name, newName = text is not null && (old is null || oldName == NameFor(old)) ? NameFor(text) : oldName;
+        if (_isNew)
+        {
+            int at = document.ActiveLayerIndex, returnTo = _returnTo;
+            (layer.Text, layer.Name) = (text, newName);
+            context.History.Push(new DelegateHistoryCommand(Name,
+                () => { document.RemoveLayer(at); document.ActiveLayerIndex = returnTo; },
+                () => document.AddLayer(layer, at),
+                layer.Surface.PixelCount * 4L));
+        }
+        else if (text == old)
+        {
+            layer.Surface.CopyPixelsFrom(Before!); // looked at, not changed
+            return;
+        }
+        else
+        {
+            var pixels = new LayerSnapshotCommand(Name, layer, Before!);
+            Before = null; // owned by the command now
+            pixels.Commit();
+            (layer.Text, layer.Name) = (text, newName);
+            context.History.Push(new DelegateHistoryCommand(Name,
+                () => { pixels.Undo(); (layer.Text, layer.Name) = (old, oldName); },
+                () => { pixels.Redo(); (layer.Text, layer.Name) = (text, newName); },
+                pixels.EstimatedBytes));
+        }
+        context.Changed?.Invoke(document.EditTarget.Surface.Bounds);
+        context.LayersChanged?.Invoke();
+    }
+
+    private void Finish(ToolContext context)
+    {
+        Before?.Dispose();
+        Before = null;
+        _own = null;
+        _isNew = false;
+        Active = false;
+        AnyChange = false;
+        PreviewDamage = RectI.Empty;
         context.Options.TextContent = string.Empty;
         _caretIndex = 0;
-        Active = false;
-        Before = null;
-        AnyChange = false;
         _dragging = false;
         _rotating = false;
         _angle = 0;
@@ -1014,18 +1227,18 @@ public sealed class TextTool : StrokeToolBase
     {
         if (Before is not null)
         {
-            context.ActiveLayer.Surface.CopyPixelsFrom(Before);
+            if (_own is not null && _isNew)
+            {
+                context.Document.RemoveLayer(context.Document.ActiveLayerIndex).Dispose();
+                context.Document.ActiveLayerIndex = _returnTo;
+                context.Document.ActiveLayer.EditMask = _returnToMask;
+            }
+            else context.ActiveLayer.Surface.CopyPixelsFrom(Before);
         }
-        base.Cancel(context);
-        Before = null;
-        AnyChange = false;
-        context.Options.TextContent = string.Empty;
-        _caretIndex = 0;
-        _dragging = false;
-        _rotating = false;
-        _angle = 0;
-        TextTransformChanged?.Invoke();
-        context.InvalidateAll();
+        bool layers = _own is not null;
+        Dirty = RectI.Empty;
+        Finish(context);
+        if (layers) context.LayersChanged?.Invoke();
     }
 
     /// <summary>Re-render while the user edits the text or options.</summary>
@@ -1098,7 +1311,8 @@ public sealed class TextTool : StrokeToolBase
         var req = MakeRequest(context);
         using var text = context.TextRasterizer(req);
         if (text.Width <= 0 || text.Height <= 0) return;
-        var clip = context.Document.Selection.IsEmpty ? null : context.Document.Selection;
+        // On its own layer the text is kept whole: a part cut off by a selection could not be edited later.
+        var clip = _own is not null || context.Document.Selection.IsEmpty ? null : context.Document.Selection;
         if (Math.Abs(Math.Sin(_angle)) > 1e-6 || Math.Cos(_angle) < 0)
         {
             RenderRotated(context, text, clip);
@@ -1115,8 +1329,7 @@ public sealed class TextTool : StrokeToolBase
                 if ((uint)tx >= (uint)context.Document.Width) continue;
                 var c = text[x, y];
                 if (c.A == 0) continue;
-                byte cov = c.A;
-                if (clip is not null) cov = (byte)(cov * clip[tx, ty] / 255);
+                byte cov = clip is null ? (byte)255 : clip[tx, ty];
                 context.ActiveLayer.Surface[tx, ty] = BlendOps.BlendWithCoverage(context.ActiveLayer.Surface[tx, ty], c, LayerBlendMode.Normal, 255, cov);
             }
         }
@@ -1161,8 +1374,7 @@ public sealed class TextTool : StrokeToolBase
                 Accumulate(text, x0 + 1, y0 + 1, fx * fy, ref a, ref b, ref g, ref r);
                 if (a < 0.5) continue;
                 var c = new ColorBgra((byte)Math.Round(b / a), (byte)Math.Round(g / a), (byte)Math.Round(r / a), (byte)Math.Clamp(Math.Round(a), 0, 255));
-                byte cov = c.A;
-                if (clip is not null) cov = (byte)(cov * clip[x, y] / 255);
+                byte cov = clip is null ? (byte)255 : clip[x, y];
                 if (cov == 0) continue;
                 surface[x, y] = BlendOps.BlendWithCoverage(surface[x, y], c, LayerBlendMode.Normal, 255, cov);
             }

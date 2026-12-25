@@ -83,6 +83,13 @@ public sealed class TiffFileType : IFileType
         }
         var doc = new Document(width, height, fileName is null ? null : Path.GetFileNameWithoutExtension(fileName));
         doc.Layers[0].ReplaceSurface(surface);
+        if (tags.TryGetValue(282, out var xres) && (uint)ReadU32(xres + 8) + 8L <= bytes.Length)
+        {
+            double value = (uint)ReadU32(ReadU32(xres + 8)) / (double)Math.Max(1u, (uint)ReadU32(ReadU32(xres + 8) + 4));
+            int unit = tags.TryGetValue(296, out var ru) ? ReadU16(ru + 8) : 2;
+            double dpi = unit switch { 2 => Math.Round(value, 2), 3 => Math.Round(value * 2.54, 2), _ => 0 };
+            if (dpi is >= 1 and <= 100_000) doc.Dpi = dpi;
+        }
         return new LoadResult { Document = doc, FileTypeName = Name };
 
         int ReadSingle(int tag)
@@ -195,8 +202,8 @@ public sealed class TiffFileType : IFileType
         bw.Write(0u);
         for (int i = 0; i < samples; i++) bw.Write((ushort)8);
         void Rational(uint num, uint den) { bw.Write(num); bw.Write(den); }
-        Rational((uint)Math.Round(document.Dpi), 1);
-        Rational((uint)Math.Round(document.Dpi), 1);
+        Rational((uint)Math.Round(document.Dpi * 100), 100);
+        Rational((uint)Math.Round(document.Dpi * 100), 100);
         for (int i = 0; i < flat.Pixels.Length; i++)
         {
             var c = flat.Pixels[i];

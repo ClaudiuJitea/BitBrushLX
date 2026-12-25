@@ -84,6 +84,28 @@ public sealed class DragScrubTests
     }
 
     [Fact]
+    public void Stepper_StillScrubsWhenADialogFocusedIt_ButNotWhileTyping()
+    {
+        Headless.Run(() =>
+        {
+            var stepper = new StudioNumberStepper(10, 1, 100);
+            var window = new Window { Width = 300, Height = 100, Content = stepper };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var input = stepper.GetVisualDescendants().OfType<TextBox>().First();
+            input.Focus();
+            input.SelectAll();
+            Drag(window, CenterOf(input, window), 20);
+            Assert.Equal(20, stepper.Value);
+
+            window.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
+            Drag(window, CenterOf(input, window), 20);
+            Assert.Equal(20, stepper.Value);
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void InteractiveDialog_DraggingTheSizeBoxChangesTheBrushSize()
     {
         Headless.Run(() =>

@@ -9,6 +9,12 @@ public interface IPendingCommitTool
     void Commit(ToolContext context);
 }
 
+/// <summary>A tool whose overlay has parts of a fixed size on screen (handles), so it must know when the zoom changes.</summary>
+public interface IZoomAwareTool
+{
+    void SetViewZoom(double zoom);
+}
+
 /// <summary>What the Move Pixels tool would do if a drag started at a given point (drives the hover cursor).</summary>
 public enum MoveHandleKind
 {
@@ -23,24 +29,35 @@ public enum MoveHandleKind
 
 /// <summary>
 /// Move Selected Pixels as a floating transform: the selected pixels are lifted once and kept intact while they are
-/// moved, scaled and rotated over any number of drags, so content dragged past the canvas edge is not lost. The
-/// result is written into the layer as one history step on Enter, tool switch, or any document command.
+/// moved, scaled, rotated, skewed and distorted over any number of drags, so content dragged past the canvas edge is not lost. The
+/// result is written into the layer as one history step on Enter, tool switch, or any document command. While a layer
+/// folder is selected, all of its layers are moved instead.
 /// </summary>
 public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
 {
-    private enum DragMode { None, Move, Scale, Rotate }
+    private enum DragMode { None, Move, Scale, Rotate, Corner, Perspective, Edge, Skew }
 
     public override bool CoalescesMoves => true;
     public override string Id => "move-pixels";
     public override string Name => "Move Pixels";
     public override string Shortcut => "M";
     public override string HelpText =>
-        "Drag to move. Drag a handle to resize (Shift keeps proportions), drag outside to rotate (Shift snaps 15°). Enter to finish, Esc to cancel.";
+        "Drag to move. Drag a handle to resize (Shift keeps proportions), with Ctrl to distort or skew, drag outside to rotate (Shift snaps 15°). Enter to finish, Esc to cancel.";
 
     /// <summary>Commit at pointer release instead of floating (used by Move Selection's Ctrl+drag).</summary>
     public bool CommitOnRelease { get; init; }
 
-    public bool IsFloating => _floating;
+    public bool IsFloating => _floating || _folder is not null;
+
+    /// <summary>The floating pixels have been moved or transformed (or come from a paste), so committing changes the layer.</summary>
+    public bool HasChanges => (_floating && _changed) || _folder is { Changed: true };
+
+    /// <summary>The floating pixels are a paste or an imported image rather than lifted from the layer.</summary>
+    public bool IsPaste => _floating && _pasted;
+
+    private FolderMove? _folder;
+    private int _folderDx, _folderDy; // how far the folder had been moved when the drag began
+    private bool _folderDrag;
 
     private bool _floating;
     private bool _changed;
@@ -57,6 +74,9 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
     // Transform: world = centre + R(angle) · (scaleX·lx, scaleY·ly) for local coordinates centred on the lifted image.
     private double _cx, _cy, _sx = 1, _sy = 1, _angle;
     private double _initCx, _initCy;
+    // Once distorted, the corners (clockwise from the top left) say where the image goes instead.
+    private (double X, double Y)[]? _quad;
+    private (double X, double Y)[] _corners0 = Array.Empty<(double, double)>();
 
     private DragMode _drag;
     private int _hux, _huy;
@@ -87,6 +107,13 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
 
     public override void Begin(ToolContext context, PointerInput pointer)
     {
+        if (!_floating && StartFolder(context))
+        {
+            Context = context;
+            Start = Last = pointer;
+            (_folderDx, _folderDy, _folderDrag) = (_folder!.Dx, _folder.Dy, true);
+            return;
+        }
         if (!_floating && !Lift(context)) return;
         Context = context;
         Start = Last = pointer;
@@ -94,17 +121,62 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
 
         _cx0 = _cx; _cy0 = _cy; _sx0 = _sx; _sy0 = _sy; _a0 = _angle;
         var kind = HitTest(pointer.X, pointer.Y, context.ViewZoom, out _hux, out _huy);
+        _corners0 = Corners();
+        if (_quad is not null) (_cx0, _cy0) = (_corners0.Average(c => c.X), _corners0.Average(c => c.Y));
         _drag = pointer.Button == PointerButton.Right ? DragMode.Rotate : kind switch
         {
             MoveHandleKind.Move => DragMode.Move,
             MoveHandleKind.Rotate => DragMode.Rotate,
             MoveHandleKind.None => DragMode.None,
-            _ => DragMode.Scale,
+            _ => HandleMode(context, pointer, isCorner: _hux != 0 && _huy != 0),
+        };
+    }
+
+    /// <summary>Take hold of the selected folder, if there is one.</summary>
+    private bool StartFolder(ToolContext context)
+    {
+        if (_folder is null && context.Document.ActiveFolder is { } folder) _folder = new FolderMove(context.Document, folder);
+        if (_folder is null) return false;
+        return Active = true;
+    }
+
+    private void MoveFolder(ToolContext context, int dx, int dy)
+    {
+        var damage = _folder!.MoveTo(dx, dy);
+        if (!damage.IsEmpty) context.Invalidate?.Invoke(damage);
+    }
+
+    private DragMode HandleMode(ToolContext context, PointerInput pointer, bool isCorner)
+    {
+        // Move Selection holds Ctrl already, to move pixels at all.
+        bool ctrl = pointer.Ctrl && !CommitOnRelease;
+        if (ctrl) return !isCorner ? DragMode.Skew : pointer.Shift ? DragMode.Perspective : DragMode.Corner;
+        return context.Options.MoveHandles switch
+        {
+            MoveHandleAction.Skew when !isCorner => DragMode.Skew,
+            MoveHandleAction.Perspective => isCorner ? DragMode.Perspective : DragMode.Skew,
+            MoveHandleAction.Distort => isCorner ? DragMode.Corner : DragMode.Edge,
+            // What has been distorted has no width and height of its own any more that could be changed.
+            _ => _quad is null ? DragMode.Scale : isCorner ? DragMode.Corner : DragMode.Edge,
         };
     }
 
     public override void Move(ToolContext context, PointerInput pointer)
     {
+        if (_folder is not null)
+        {
+            if (!_folderDrag) return;
+            double mx = _folderDx + Math.Round(pointer.X - Start.X), my = _folderDy + Math.Round(pointer.Y - Start.Y);
+            var box = _folder.Bounds;
+            if (!box.IsEmpty && context.SnapLines?.Invoke() is { } guides)
+            {
+                var (sx, sy) = guides.Box(box.X + mx, box.Y + my, box.Right + mx, box.Bottom + my);
+                (mx, my) = (mx + sx, my + sy);
+            }
+            MoveFolder(context, (int)Math.Round(mx), (int)Math.Round(my));
+            Last = pointer;
+            return;
+        }
         if (!_floating || _drag == DragMode.None || _lifted is null) return;
         switch (_drag)
         {
@@ -112,6 +184,15 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
             {
                 double dx = pointer.X - Start.X, dy = pointer.Y - Start.Y;
                 if (IsUnitTransform(_sx0, _sy0, _a0)) { dx = Math.Round(dx); dy = Math.Round(dy); }
+                if (context.SnapLines?.Invoke() is { } lines)
+                {
+                    var (sx, sy) = lines.Box(_corners0.Min(c => c.X) + dx, _corners0.Min(c => c.Y) + dy, _corners0.Max(c => c.X) + dx, _corners0.Max(c => c.Y) + dy);
+                    dx += sx;
+                    dy += sy;
+                    // Pixels that are only moved stay on the grid, even at a middle that lies between two of them.
+                    if (IsUnitTransform(_sx0, _sy0, _a0) && _quad is null) { dx = Math.Round(dx); dy = Math.Round(dy); }
+                }
+                if (_quad is not null) _quad = _corners0.Select(c => (c.X + dx, c.Y + dy)).ToArray();
                 _cx = _cx0 + dx;
                 _cy = _cy0 + dy;
                 break;
@@ -119,17 +200,26 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
             case DragMode.Rotate:
             {
                 double a = Math.Atan2(pointer.Y - _cy0, pointer.X - _cx0) - Math.Atan2(Start.Y - _cy0, Start.X - _cx0);
-                double angle = _a0 + a;
+                double angle = _quad is null ? _a0 + a : a;
                 if (pointer.Shift)
                 {
                     const double step = Math.PI / 12;
                     angle = Math.Round(angle / step) * step;
                 }
+                if (_quad is not null)
+                {
+                    var (sin, cos) = Math.SinCos(angle);
+                    _quad = _corners0.Select(c => (_cx0 + (c.X - _cx0) * cos - (c.Y - _cy0) * sin, _cy0 + (c.X - _cx0) * sin + (c.Y - _cy0) * cos)).ToArray();
+                    break;
+                }
                 _angle = NormalizeAngle(angle);
                 break;
             }
             case DragMode.Scale:
-                ApplyScale(pointer);
+                ApplyScale(Snapped(context, pointer));
+                break;
+            default:
+                Distort(Snapped(context, pointer));
                 break;
         }
         _changed = true;
@@ -139,13 +229,45 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
 
     public override void End(ToolContext context, PointerInput pointer)
     {
+        _folderDrag = false;
+        if (_folder is not null)
+        {
+            if (CommitOnRelease) Commit(context);
+            return;
+        }
         if (!_floating) { Active = false; return; }
         _drag = DragMode.None;
         if (CommitOnRelease) Commit(context);
     }
 
+    /// <summary>Move by whole pixels from the keyboard, lifting the selected pixels first if needed.</summary>
+    public void Nudge(ToolContext context, int dx, int dy)
+    {
+        if (!_floating && StartFolder(context))
+        {
+            Context = context;
+            MoveFolder(context, _folder!.Dx + dx, _folder.Dy + dy);
+            return;
+        }
+        if (!_floating && !Lift(context)) return;
+        Context = context;
+        Active = true;
+        _cx += dx;
+        _cy += dy;
+        if (_quad is not null) _quad = _quad.Select(c => (c.X + dx, c.Y + dy)).ToArray();
+        _changed = true;
+        Render(context);
+    }
+
     public void Commit(ToolContext context)
     {
+        if (_folder is { } folder)
+        {
+            bool changed = folder.Changed;
+            folder.Finish(context, Name);
+            LeaveFolder(context, changed);
+            return;
+        }
         if (!_floating || _layer is null || _before is null)
         {
             Active = false;
@@ -153,8 +275,12 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         }
         if (_changed)
         {
-            var pixelCommand = new LayerSnapshotCommand(Name, _layer, _before);
+            var layer = _layer;
+            var (oldText, newText) = (layer.Text, MovedText(layer.Text));
+            var pixelCommand = new LayerSnapshotCommand(Name, layer, _before);
             pixelCommand.Commit();
+            // Without a new text the command has decided: moving a selection over nothing leaves the text as it is.
+            if (newText is not null) layer.Text = newText;
             // A finished paste leaves no selection behind: a stale outline would silently clip the next tool.
             if (_pasted && _originalSelection is not null) context.Document.SetSelection(_originalSelection);
             if (_hadSelection && _originalSelection is not null)
@@ -165,6 +291,14 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
                     Name,
                     () => { pixelCommand.Undo(); context.Document.SetSelection(beforeSel); },
                     () => { pixelCommand.Redo(); context.Document.SetSelection(afterSel); },
+                    pixelCommand.EstimatedBytes));
+            }
+            else if (newText is not null)
+            {
+                context.History.Push(new DelegateHistoryCommand(
+                    Name,
+                    () => { pixelCommand.Undo(); layer.Text = oldText; },
+                    () => { pixelCommand.Redo(); layer.Text = newText; },
                     pixelCommand.EstimatedBytes));
             }
             else
@@ -178,8 +312,39 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         context.InvalidateAll();
     }
 
+    private void LeaveFolder(ToolContext context, bool changed)
+    {
+        _folder = null;
+        _folderDrag = false;
+        Active = false;
+        if (changed) context.Changed?.Invoke(RectI.Bounds(context.Document.Width, context.Document.Height));
+        if (changed) context.LayersChanged?.Invoke();
+        context.InvalidateAll();
+    }
+
+    /// <summary>A text layer that was moved, turned or evenly resized as a whole is still the same text somewhere else.</summary>
+    private LayerText? MovedText(LayerText? text)
+    {
+        if (text is null || _hadSelection || _pasted || _quad is not null || Math.Abs(_sx / _sy - 1) > 0.02) return null;
+        var scaled = text.Scaled(_sx);
+        double lx = scaled.X - _initCx * _sx, ly = scaled.Y - _initCy * _sy;
+        var (sin, cos) = Math.SinCos(_angle);
+        return scaled with
+        {
+            X = _cx + lx * cos - ly * sin,
+            Y = _cy + lx * sin + ly * cos,
+            AngleDegrees = Math.Round(text.AngleDegrees + _angle * 180 / Math.PI, 6),
+        };
+    }
+
     public override void Cancel(ToolContext context)
     {
+        if (_folder is not null)
+        {
+            _folder.Restore();
+            LeaveFolder(context, changed: false);
+            return;
+        }
         if (!_floating || _layer is null || _before is null)
         {
             Reset();
@@ -189,6 +354,7 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         {
             // Escape on a paste keeps the pasted image where it landed rather than discarding it.
             _cx = _initCx; _cy = _initCy; _sx = 1; _sy = 1; _angle = 0;
+            _quad = null;
             Render(context);
             Commit(context);
             return;
@@ -201,6 +367,14 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
 
     public override void DrawOverlay(ToolOverlay overlay)
     {
+        if (_folder is not null)
+        {
+            var box = _folder.Bounds;
+            if (box.IsEmpty) return;
+            double l = box.X + _folder.Dx, t = box.Y + _folder.Dy, r = l + box.Width, b = t + box.Height;
+            overlay.Lines.AddRange(new[] { (l, t, r, t), (r, t, r, b), (r, b, l, b), (l, b, l, t) });
+            return;
+        }
         if (!_floating || _lifted is null) return;
         var c = Corners();
         for (int i = 0; i < 4; i++)
@@ -209,7 +383,7 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
             var b = c[(i + 1) % 4];
             overlay.Lines.Add((a.X, a.Y, b.X, b.Y));
         }
-        foreach (var (ux, uy) in HandleSigns) overlay.Points.Add(ToWorld(ux * _lifted.Width / 2.0, uy * _lifted.Height / 2.0));
+        foreach (var (ux, uy) in HandleSigns) overlay.Points.Add(HandleAt(ux, uy));
     }
 
     /// <summary>Classify a point for cursor feedback and drag start.</summary>
@@ -218,15 +392,17 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
     private MoveHandleKind HitTest(double x, double y, double zoom, out int ux, out int uy)
     {
         ux = uy = 0;
+        if (_folder is not null) return MoveHandleKind.Move;
         if (_lifted is null) return MoveHandleKind.None;
         // Handle grab radius: 9 screen px, but never more than a quarter of the box so small boxes stay movable.
-        double minSide = Math.Min(_sx * _lifted.Width, _sy * _lifted.Height);
+        double minSide = _quad is null ? Math.Min(_sx * _lifted.Width, _sy * _lifted.Height)
+            : Enumerable.Range(0, 4).Min(i => Math.Sqrt(Math.Pow(_quad[i].X - _quad[(i + 1) % 4].X, 2) + Math.Pow(_quad[i].Y - _quad[(i + 1) % 4].Y, 2)));
         double r = Math.Min(9.0 / Math.Max(0.01, zoom), minSide / 4);
         double best = r * r;
         bool found = false;
         foreach (var (hx, hy) in HandleSigns)
         {
-            var p = ToWorld(hx * _lifted.Width / 2.0, hy * _lifted.Height / 2.0);
+            var p = HandleAt(hx, hy);
             double d2 = (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y);
             if (d2 > best) continue;
             best = d2;
@@ -234,6 +410,11 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
             found = true;
         }
         if (found) return HandleCursor(ux, uy);
+        if (_quad is not null)
+        {
+            bool within = Enumerable.Range(0, 4).All(i => Cross(_quad[i], _quad[(i + 1) % 4], (x, y)) >= 0);
+            return within ? MoveHandleKind.Move : MoveHandleKind.Rotate;
+        }
         var (lx, ly) = ToLocalUnscaled(x, y);
         bool inside = Math.Abs(lx) <= _sx * _lifted.Width / 2.0 && Math.Abs(ly) <= _sy * _lifted.Height / 2.0;
         return inside ? MoveHandleKind.Move : MoveHandleKind.Rotate;
@@ -243,6 +424,11 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
     {
         // Rotate the handle's direction by the current angle and pick the nearest of the four resize cursors.
         double dir = Math.Atan2(hy, hx) + _angle;
+        if (_quad is not null)
+        {
+            var at = HandleAt(hx, hy);
+            dir = Math.Atan2(at.Y - _quad.Average(c => c.Y), at.X - _quad.Average(c => c.X));
+        }
         double deg = (dir * 180 / Math.PI % 180 + 180) % 180;
         return deg switch
         {
@@ -311,6 +497,113 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         _cy = _initCy = y + _lifted.Height / 2.0;
         _sx = _sy = 1;
         _angle = 0;
+        _quad = null;
+    }
+
+    private static double Cross((double X, double Y) a, (double X, double Y) b, (double X, double Y) p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+
+    /// <summary>Drag a corner or an edge out of the rectangular shape.</summary>
+    private void Distort(PointerInput pointer)
+    {
+        // The handle goes where the pointer goes: how far it was from its place when it was grabbed does not matter.
+        double dx = pointer.X - Start.X, dy = pointer.Y - Start.Y;
+        var quad = ((double X, double Y)[])_corners0.Clone();
+        int Corner(int sx, int sy) => sy < 0 ? (sx < 0 ? 0 : 1) : (sx > 0 ? 2 : 3);
+        void Shift(int corner, double x, double y) => quad[corner] = (quad[corner].X + x, quad[corner].Y + y);
+        // The part of the movement that goes along a line between two corners.
+        (double X, double Y) Along(int from, int to)
+        {
+            double ex = _corners0[to].X - _corners0[from].X, ey = _corners0[to].Y - _corners0[from].Y;
+            double length = Math.Max(1e-9, ex * ex + ey * ey), part = (dx * ex + dy * ey) / length;
+            return (ex * part, ey * part);
+        }
+        if (_drag is DragMode.Corner or DragMode.Perspective)
+        {
+            int corner = Corner(_hux, _huy);
+            if (_drag == DragMode.Corner) Shift(corner, dx, dy);
+            else
+            {
+                // The corner slides along one of its edges, and the other end of that edge does the opposite.
+                int beside = Corner(-_hux, _huy), across = Corner(_hux, -_huy);
+                var (h, v) = (Along(corner, beside), Along(corner, across));
+                var (other, by) = h.X * h.X + h.Y * h.Y >= v.X * v.X + v.Y * v.Y ? (beside, h) : (across, v);
+                Shift(corner, by.X, by.Y);
+                Shift(other, -by.X, -by.Y);
+            }
+        }
+        else
+        {
+            var (first, second) = _hux == 0 ? (Corner(-1, _huy), Corner(1, _huy)) : (Corner(_hux, -1), Corner(_hux, 1));
+            if (_drag == DragMode.Skew) (dx, dy) = Along(first, second);
+            Shift(first, dx, dy);
+            Shift(second, dx, dy);
+        }
+        // Folded over itself the image could not be drawn; it stays at the last shape that can.
+        for (int i = 0; i < 4; i++)
+        {
+            var (a, b, c) = (quad[i], quad[(i + 1) % 4], quad[(i + 2) % 4]);
+            double sides = Math.Sqrt(((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)) * ((c.X - b.X) * (c.X - b.X) + (c.Y - b.Y) * (c.Y - b.Y)));
+            if (Cross(a, b, c) < Math.Max(1, sides * 0.02)) return;
+        }
+        _quad = quad;
+    }
+
+    /// <summary>
+    /// The transform from the canvas back into the lifted image, as the rows of a 3×3 matrix: (u, v, w) for a point
+    /// (x, y, 1), with the image position at (u/w, v/w).
+    /// </summary>
+    private double[] InverseTransform()
+    {
+        double w = _lifted!.Width, h = _lifted.Height;
+        if (_quad is null)
+        {
+            double cos = Math.Cos(_angle), sin = Math.Sin(_angle), isx = 1 / _sx, isy = 1 / _sy;
+            return new[]
+            {
+                cos * isx, sin * isx, w / 2 - (_cx * cos + _cy * sin) * isx,
+                -sin * isy, cos * isy, h / 2 - (-_cx * sin + _cy * cos) * isy,
+                0, 0, 1,
+            };
+        }
+        // Unit square to quadrilateral (Heckbert), then inverted by its adjugate and scaled to the image.
+        var (p0, p1, p2, p3) = (_quad[0], _quad[1], _quad[2], _quad[3]);
+        double dx1 = p1.X - p2.X, dx2 = p3.X - p2.X, dx3 = p0.X - p1.X + p2.X - p3.X;
+        double dy1 = p1.Y - p2.Y, dy2 = p3.Y - p2.Y, dy3 = p0.Y - p1.Y + p2.Y - p3.Y;
+        double det = dx1 * dy2 - dx2 * dy1;
+        double g = (dx3 * dy2 - dx2 * dy3) / det, k = (dx1 * dy3 - dx3 * dy1) / det;
+        double a = p1.X - p0.X + g * p1.X, b = p3.X - p0.X + k * p3.X, c = p0.X;
+        double d = p1.Y - p0.Y + g * p1.Y, e = p3.Y - p0.Y + k * p3.Y, f = p0.Y;
+        return new[]
+        {
+            (e - f * k) * w, (c * k - b) * w, (b * f - c * e) * w,
+            (f * g - d) * h, (a - c * g) * h, (c * d - a * f) * h,
+            d * k - e * g, b * g - a * k, a * e - b * d,
+        };
+    }
+
+    /// <summary>How much smaller the image is drawn at its narrowest.</summary>
+    private double SmallestScale()
+    {
+        if (_quad is null) return Math.Min(_sx, _sy);
+        double Length(int a, int b) => Math.Sqrt(Math.Pow(_quad[a].X - _quad[b].X, 2) + Math.Pow(_quad[a].Y - _quad[b].Y, 2));
+        return Math.Max(1e-3, Math.Min(Math.Min(Length(0, 1), Length(3, 2)) / _lifted!.Width, Math.Min(Length(0, 3), Length(1, 2)) / _lifted.Height));
+    }
+
+    private (double X, double Y) HandleAt(int hx, int hy)
+    {
+        if (_quad is null) return ToWorld(hx * _lifted!.Width / 2.0, hy * _lifted.Height / 2.0);
+        // The corners on the side of the handle; one of them for a corner, two for an edge.
+        double x = 0, y = 0;
+        int n = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            int sx = i is 0 or 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
+            if ((hx != 0 && hx != sx) || (hy != 0 && hy != sy)) continue;
+            x += _quad[i].X;
+            y += _quad[i].Y;
+            n++;
+        }
+        return (x / n, y / n);
     }
 
     private void ApplyScale(PointerInput pointer)
@@ -355,7 +648,7 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         var mask = _liftedMask;
         var dst = layer.Pixels;
 
-        if (IsUnitTransform(_sx, _sy, _angle))
+        if (_quad is null && IsUnitTransform(_sx, _sy, _angle))
         {
             int ox = (int)Math.Round(_cx - lw / 2.0), oy = (int)Math.Round(_cy - lh / 2.0);
             for (int y = quad.Y; y < quad.Bottom; y++)
@@ -377,11 +670,9 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         else
         {
             bool nearest = context.Options.MoveInterpolation == MoveToolInterpolationMode.NearestNeighbor;
-            double cos = Math.Cos(_angle), sin = Math.Sin(_angle);
-            double isx = 1 / _sx, isy = 1 / _sy;
             // Supersample when shrinking so a large paste scaled down stays smooth instead of aliasing.
-            int n = nearest ? 1 : Math.Clamp((int)Math.Ceiling(1 / Math.Min(_sx, _sy)), 1, 4);
-            double cx = _cx, cy = _cy;
+            int n = nearest ? 1 : Math.Clamp((int)Math.Ceiling(1 / SmallestScale()), 1, 4);
+            var t = InverseTransform();
             Parallel.For(quad.Y, quad.Bottom, y =>
             {
                 for (int x = quad.X; x < quad.Right; x++)
@@ -389,12 +680,14 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
                     double b = 0, g = 0, r = 0, a = 0, m = 0;
                     for (int sy = 0; sy < n; sy++)
                     {
-                        double py = y + (sy + 0.5) / n - cy;
+                        double py = y + (sy + 0.5) / n;
                         for (int sx = 0; sx < n; sx++)
                         {
-                            double px = x + (sx + 0.5) / n - cx;
-                            double u = (px * cos + py * sin) * isx + lw / 2.0;
-                            double v = (-px * sin + py * cos) * isy + lh / 2.0;
+                            double px = x + (sx + 0.5) / n;
+                            double w = t[6] * px + t[7] * py + t[8];
+                            if (w <= 1e-12) continue; // behind the vanishing line
+                            double u = (t[0] * px + t[1] * py + t[2]) / w;
+                            double v = (t[3] * px + t[4] * py + t[5]) / w;
                             if (nearest) SampleNearest(src, mask, lw, lh, u, v, ref b, ref g, ref r, ref a, ref m);
                             else SampleBilinear(src, mask, lw, lh, u - 0.5, v - 0.5, ref b, ref g, ref r, ref a, ref m);
                         }
@@ -487,6 +780,7 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
 
     private (double X, double Y)[] Corners()
     {
+        if (_quad is not null) return ((double X, double Y)[])_quad.Clone();
         double hw = _lifted!.Width / 2.0, hh = _lifted.Height / 2.0;
         return new[] { ToWorld(-hw, -hh), ToWorld(hw, -hh), ToWorld(hw, hh), ToWorld(-hw, hh) };
     }
@@ -511,6 +805,7 @@ public sealed class MovePixelsTool : ToolBase, IPendingCommitTool
         _changed = false;
         _pasted = false;
         _drag = DragMode.None;
+        _quad = null;
         _lastDraw = RectI.Empty;
         Active = false;
     }

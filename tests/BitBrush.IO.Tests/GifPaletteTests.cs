@@ -79,20 +79,15 @@ public sealed class GifPaletteTests
     }
 
     [Fact]
-    public void Gif_PixelBelowAlphaThreshold_DecodesAsBlack()
+    public void Gif_PixelBelowAlphaThreshold_StaysTransparent()
     {
         using var source = new Surface(4, 4, Rgb(0, 255, 0));
         source[1, 1] = ColorBgra.FromArgb(100, 255, 0, 0);
 
         using var doc = RoundTrip(source);
-        var pixel = doc.Layers[0].Surface[1, 1];
 
-        // No Graphic Control Extension is written, so the pixel is not stored as transparent: the
-        // encoder writes palette index 0, which it reserves for black. Only RGB is pinned here:
-        // the alpha Skia reports for a GIF with no transparency is not something we set.
-        Assert.Equal(0, pixel.R);
-        Assert.Equal(0, pixel.G);
-        Assert.Equal(0, pixel.B);
+        Assert.Equal(0, doc.Layers[0].Surface[1, 1].A);
+        Assert.Equal(255, doc.Layers[0].Surface[0, 0].A);
     }
 
     [Fact]

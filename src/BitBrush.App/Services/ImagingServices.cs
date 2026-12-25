@@ -55,6 +55,76 @@ public static class TextRenderer
         SubpixelText = request.Rendering == TextRenderingMode.Smooth,
     };
 
+    private static readonly Dictionary<(int CodePoint, bool Bold, bool Italic), SKTypeface?> Fallbacks = new();
+
+    private static float Measure(SKPaint paint, string text)
+    {
+        float width = 0;
+        ForEachRun(paint, text, (run, runPaint) => width += runPaint.MeasureText(run));
+        return width;
+    }
+
+    private static void Draw(SKCanvas canvas, string text, float x, float baseline, SKPaint paint) => ForEachRun(paint, text, (run, runPaint) =>
+    {
+        canvas.DrawText(run, x, baseline, runPaint);
+        x += runPaint.MeasureText(run);
+    });
+
+    /// <summary>
+    /// Splits the text where the chosen font lacks a character (emoji, other scripts), which another installed font
+    /// then supplies. Without this such characters come out as empty boxes.
+    /// </summary>
+    private static void ForEachRun(SKPaint paint, string text, Action<string, SKPaint> action)
+    {
+        if (text.Length == 0) return;
+        var main = paint.Typeface ?? SKTypeface.Default;
+        if (main.ContainsGlyphs(text)) // almost always
+        {
+            action(text, paint);
+            return;
+        }
+        var face = main;
+        var run = new System.Text.StringBuilder();
+        void Flush()
+        {
+            if (run.Length == 0) return;
+            if (ReferenceEquals(face, main)) action(run.ToString(), paint);
+            else
+            {
+                using var other = paint.Clone();
+                other.Typeface = face;
+                action(run.ToString(), other);
+            }
+            run.Clear();
+        }
+        foreach (var rune in text.EnumerateRunes())
+        {
+            // Joiners and variation selectors belong to the character before them and have no look of their own.
+            bool follows = rune.Value is 0x200D or (>= 0xFE00 and <= 0xFE0F);
+            if (follows && !face.ContainsGlyph(rune.Value)) continue;
+            var needed = follows || System.Text.Rune.IsWhiteSpace(rune) ? face : FaceFor(rune.Value, main);
+            if (!ReferenceEquals(needed, face))
+            {
+                Flush();
+                face = needed;
+            }
+            run.Append(rune.ToString());
+        }
+        Flush();
+    }
+
+    private static SKTypeface FaceFor(int codePoint, SKTypeface main)
+    {
+        if (main.ContainsGlyph(codePoint)) return main;
+        lock (Fallbacks)
+        {
+            var key = (codePoint, main.IsBold, main.IsItalic);
+            if (!Fallbacks.TryGetValue(key, out var fallback))
+                Fallbacks[key] = fallback = SKFontManager.Default.MatchCharacter(null, main.FontStyle, null, codePoint);
+            return fallback ?? main;
+        }
+    }
+
     public static TextMetrics Measure(TextRenderRequest request, int caretIndex)
     {
         var style = new SKFontStyle(
@@ -67,9 +137,9 @@ public static class TextRenderer
         var lines = (text.Length == 0 ? " " : text).Split('\n');
         float lineHeight = (float)(Math.Max(4, request.FontSize) * 1.25);
         float maxWidth = 1;
-        foreach (var line in lines) maxWidth = Math.Max(maxWidth, paint.MeasureText(line));
-        int width = Math.Max(20, (int)Math.Ceiling(maxWidth) + 8);
-        int height = Math.Max(20, (int)Math.Ceiling(lines.Length * lineHeight) + 8);
+        foreach (var line in lines) maxWidth = Math.Max(maxWidth, Measure(paint, line));
+        int width = Math.Max(20, (int)Math.Ceiling(maxWidth) + 2 * LayerText.Margin);
+        int height = Math.Max(20, (int)Math.Ceiling(lines.Length * lineHeight) + 2 * LayerText.Margin);
 
         int clampedCaret = Math.Clamp(caretIndex, 0, text.Length);
         int lineIdx = 0;
@@ -97,14 +167,14 @@ public static class TextRenderer
 
         string activeLine = lineIdx < lines.Length ? lines[lineIdx] : string.Empty;
         if (text.Length == 0) activeLine = string.Empty;
-        float lineWidth = text.Length == 0 ? 0 : paint.MeasureText(activeLine);
-        float lineX = 4;
+        float lineWidth = text.Length == 0 ? 0 : Measure(paint, activeLine);
+        float lineX = LayerText.Margin;
         if (request.Alignment == "Center") lineX += (maxWidth - lineWidth) / 2;
         else if (request.Alignment == "Right") lineX += maxWidth - lineWidth;
 
         string prefix = col > 0 && col <= activeLine.Length ? activeLine[..col] : string.Empty;
-        float caretX = lineX + (prefix.Length > 0 ? paint.MeasureText(prefix) : 0);
-        float caretTop = 4 + lineIdx * lineHeight;
+        float caretX = lineX + (prefix.Length > 0 ? Measure(paint, prefix) : 0);
+        float caretTop = LayerText.Margin + lineIdx * lineHeight;
         float caretBottom = caretTop + (float)Math.Max(8, request.FontSize * 1.05);
         return new TextMetrics(width, height, caretX, caretTop, caretBottom);
     }
@@ -120,24 +190,24 @@ public static class TextRenderer
         var lines = (request.Text.Length == 0 ? " " : request.Text).Split('\n');
         float lineHeight = (float)(Math.Max(4, request.FontSize) * 1.25);
         float maxWidth = 1;
-        foreach (var line in lines) maxWidth = Math.Max(maxWidth, paint.MeasureText(line));
-        int width = (int)Math.Ceiling(maxWidth) + 8;
-        int height = (int)Math.Ceiling(lines.Length * lineHeight) + 8;
+        foreach (var line in lines) maxWidth = Math.Max(maxWidth, Measure(paint, line));
+        int width = (int)Math.Ceiling(maxWidth) + 2 * LayerText.Margin;
+        int height = (int)Math.Ceiling(lines.Length * lineHeight) + 2 * LayerText.Margin;
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
         using var bitmap = new SKBitmap(info);
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
-            float baseline = 4 + (float)Math.Max(4, request.FontSize);
+            float baseline = LayerText.Margin + (float)Math.Max(4, request.FontSize);
             foreach (var line in lines)
             {
-                float x = 4;
-                if (request.Alignment == "Center") x += (maxWidth - paint.MeasureText(line)) / 2;
-                else if (request.Alignment == "Right") x += maxWidth - paint.MeasureText(line);
-                canvas.DrawText(line, x, baseline, paint);
+                float x = LayerText.Margin;
+                if (request.Alignment == "Center") x += (maxWidth - Measure(paint, line)) / 2;
+                else if (request.Alignment == "Right") x += maxWidth - Measure(paint, line);
+                Draw(canvas, line, x, baseline, paint);
                 if (request.Underline)
                 {
-                    float w = paint.MeasureText(line);
+                    float w = Measure(paint, line);
                     canvas.DrawRect(x, baseline + 2, w, (float)Math.Max(1, request.FontSize / 16f), paint);
                 }
                 baseline += lineHeight;
@@ -180,7 +250,8 @@ public static class BitmapHelper
     /// Layer thumbnail: downscaled with an area average (fast and alias-free at large reductions) and composited
     /// over a small checkerboard so transparent and partly transparent layers read as such.
     /// </summary>
-    public static WriteableBitmap ToThumbnail(Surface surface, int maxDimension)
+    /// <param name="mask">The surface is a layer mask: show how much it lets through, from black to white.</param>
+    public static WriteableBitmap ToThumbnail(Surface surface, int maxDimension, bool mask = false)
     {
         double scale = Math.Min(1.0, maxDimension / (double)Math.Max(surface.Width, surface.Height));
         int w = Math.Max(1, (int)Math.Round(surface.Width * scale)), h = Math.Max(1, (int)Math.Round(surface.Height * scale));
@@ -191,6 +262,12 @@ public static class BitmapHelper
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
+                if (mask)
+                {
+                    byte v = Layer.MaskValue(small[x, y]);
+                    shown[x, y] = new ColorBgra(v, v, v, 255);
+                    continue;
+                }
                 var checker = ((x / 6 + y / 6) & 1) == 0 ? light : dark;
                 shown[x, y] = BlendOps.Blend(checker, small[x, y], LayerBlendMode.Normal);
             }

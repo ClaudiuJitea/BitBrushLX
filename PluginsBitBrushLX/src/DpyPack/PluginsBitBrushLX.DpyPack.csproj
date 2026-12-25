@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../shared/Text/SkiaText.cs" Link="Shared/SkiaText.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Text is drawn with SkiaSharp, the engine and version BitBrushLX ships for its own Text tool.
          Compile against it only: the host's copy is used at run time, so it is not bundled. -->
     <PackageReference Include="SkiaSharp" Version="2.88.9" ExcludeAssets="runtime;native" PrivateAssets="all" />

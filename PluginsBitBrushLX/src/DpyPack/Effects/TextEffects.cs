@@ -1,6 +1,6 @@
 using BitBrush.Core;
 using BitBrush.Imaging;
-using PluginsBitBrushLX.DpyPack.Shared;
+using PluginsBitBrushLX.Shared;
 using SkiaSharp;
 
 namespace PluginsBitBrushLX.DpyPack.Effects;
@@ -12,7 +12,7 @@ public abstract class DpyTextEffect : EffectBase
 
     protected void AddFont(int size, int min, int max, bool styles = true)
     {
-        Add(DpyText.FontProperty());
+        Add(SkiaText.FontProperty());
         Add(EffectProperty.Int("FontSize", "Font size", size, min, max, "px"));
         if (!styles) return;
         Add(EffectProperty.Bool("Bold", "Bold", false));
@@ -22,8 +22,8 @@ public abstract class DpyTextEffect : EffectBase
     protected void AddColor(string display = "Color") =>
         Add(EffectProperty.PaletteColorProperty("Color", display, PaletteColor.Primary));
 
-    protected static SKPaint FontPaint(EffectRenderRequest r, double size) => DpyText.Paint(
-        DpyText.Family(r.Config), size, r.Config.GetBool("Bold"), r.Config.GetBool("Italic"), r.Config.GetColor("Color"));
+    protected static SKPaint FontPaint(EffectRenderRequest r, double size) => SkiaText.Paint(
+        SkiaText.Family(r.Config), size, r.Config.GetBool("Bold"), r.Config.GetBool("Italic"), r.Config.GetColor("Color"));
 }
 
 /// <summary>Circle Text: the characters of a line of text placed around a circle or an arc.</summary>
@@ -51,7 +51,7 @@ public sealed class CircleTextEffect : DpyTextEffect
         CopySource(request);
         string text = request.Config.GetString("Text");
         if (text.Length == 0) return;
-        var (cx, cy) = DpyText.Place(request.Config.GetPoint("Center"), request.Roi);
+        var (cx, cy) = SkiaText.Place(request.Config.GetPoint("Center"), request.Roi);
         bool clockwise = request.Config.GetBool("Clockwise");
         int radius = request.Config.GetInt("Radius");
         double arc = request.Config.GetDouble("ArcAngle");
@@ -59,10 +59,10 @@ public sealed class CircleTextEffect : DpyTextEffect
         int adjust = request.Config.GetInt("Adjust");
         float step = (float)(arc / text.Length);
 
-        DpyText.Draw(request.Destination, request.Roi, canvas =>
+        SkiaText.Draw(request.Destination, request.Roi, canvas =>
         {
             using var paint = FontPaint(request, request.Config.GetInt("FontSize"));
-            float height = DpyText.LineHeight(paint);
+            float height = SkiaText.LineHeight(paint);
             canvas.Translate(cx, cy);
             // As in the original: the last character is placed first, stepping back around the arc.
             canvas.RotateDegrees(clockwise ? (float)(start + arc) : -(float)(start + arc));
@@ -70,9 +70,9 @@ public sealed class CircleTextEffect : DpyTextEffect
             {
                 request.CancellationToken.ThrowIfCancellationRequested();
                 string ch = text[text.Length - i - 1].ToString();
-                float width = paint.MeasureText(ch);
+                float width = SkiaText.Measure(paint, ch);
                 canvas.RotateDegrees(clockwise ? -step : step);
-                DpyText.DrawTop(canvas, ch, adjust - width / 2, clockwise ? -height / 2 - radius : -height / 2 + radius, paint);
+                SkiaText.DrawTop(canvas, ch, adjust - width / 2, clockwise ? -height / 2 - radius : -height / 2 + radius, paint);
             }
         });
     }
@@ -109,12 +109,12 @@ public sealed class RotateTextEffect : DpyTextEffect
         for (int i = 1; i <= 4; i++) lines.Add((request.Config.GetString($"Text{i}"), request.Config.GetInt($"Move{i}")));
         int count = lines.FindLastIndex(l => l.Text.Length > 0) + 1;
         if (count == 0) return;
-        var (cx, cy) = DpyText.Place(request.Config.GetPoint("Center"), request.Roi);
+        var (cx, cy) = SkiaText.Place(request.Config.GetPoint("Center"), request.Roi);
         double angle = request.Config.GetDouble("Angle");
         int fontSize = request.Config.GetInt("FontSize");
         int lineStep = fontSize + request.Config.GetInt("Pitch");
 
-        DpyText.Draw(request.Destination, request.Roi, canvas =>
+        SkiaText.Draw(request.Destination, request.Roi, canvas =>
         {
             using var paint = FontPaint(request, fontSize);
             float left = float.MaxValue, right = float.MinValue;
@@ -122,15 +122,15 @@ public sealed class RotateTextEffect : DpyTextEffect
             {
                 if (lines[i].Text.Length == 0) continue;
                 left = Math.Min(left, lines[i].Move);
-                right = Math.Max(right, lines[i].Move + paint.MeasureText(lines[i].Text));
+                right = Math.Max(right, lines[i].Move + SkiaText.Measure(paint, lines[i].Text));
             }
-            float blockHeight = (count - 1) * lineStep + DpyText.LineHeight(paint);
+            float blockHeight = (count - 1) * lineStep + SkiaText.LineHeight(paint);
             // The block's centre sits on the chosen point and turns about it.
             canvas.Translate(cx, cy);
             canvas.RotateDegrees((float)-angle);
             canvas.Translate(-(left + right) / 2, -blockHeight / 2);
             for (int i = 0; i < count; i++)
-                DpyText.DrawTop(canvas, lines[i].Text, lines[i].Move, i * lineStep, paint);
+                SkiaText.DrawTop(canvas, lines[i].Text, lines[i].Move, i * lineStep, paint);
         });
     }
 }
@@ -167,7 +167,7 @@ public sealed class SpiralTextEffect : DpyTextEffect
         int fontSize = request.Config.GetInt("FontSize");
         int reduction = request.Config.GetInt("ReductionRatio");
         bool reverse = request.Config.GetBool("ReverseReduction");
-        var (cx, cy) = DpyText.Place(request.Config.GetPoint("Center"), request.Roi);
+        var (cx, cy) = SkiaText.Place(request.Config.GetPoint("Center"), request.Roi);
         bool clockwise = request.Config.GetBool("Clockwise");
         int radius = request.Config.GetInt("Radius");
         int division = request.Config.GetInt("Division");
@@ -179,7 +179,7 @@ public sealed class SpiralTextEffect : DpyTextEffect
         // The original's shrink: one pixel less every (size - ratio) characters, the ratio kept below the size.
         double shrinkEvery = fontSize - Math.Min(reduction, fontSize - 1);
 
-        DpyText.Draw(request.Destination, request.Roi, canvas =>
+        SkiaText.Draw(request.Destination, request.Roi, canvas =>
         {
             canvas.Translate(cx, cy);
             canvas.RotateDegrees(clockwise ? start - step : step - start);
@@ -190,11 +190,11 @@ public sealed class SpiralTextEffect : DpyTextEffect
                     : (int)(fontSize - (reverse ? repeated.Length - i : i) / shrinkEvery);
                 using var paint = FontPaint(request, Math.Max(1, size));
                 string ch = repeated[i].ToString();
-                float width = paint.MeasureText(ch);
-                float height = DpyText.LineHeight(paint);
+                float width = SkiaText.Measure(paint, ch);
+                float height = SkiaText.LineHeight(paint);
                 int inward = i * pitch / 10;
                 canvas.RotateDegrees(clockwise ? step : -step);
-                DpyText.DrawTop(canvas, ch, adjust - width / 2,
+                SkiaText.DrawTop(canvas, ch, adjust - width / 2,
                     clockwise ? -height / 2 - radius + inward : -height / 2 + radius - inward, paint);
             }
         });
@@ -238,7 +238,7 @@ public sealed class WaveTextEffect : DpyTextEffect
         int fontSize = request.Config.GetInt("FontSize");
         int reduction = request.Config.GetInt("ReductionRatio");
         bool reverseReduction = request.Config.GetBool("ReverseReduction");
-        var (cx, cy) = DpyText.Place(request.Config.GetPoint("Center"), request.Roi);
+        var (cx, cy) = SkiaText.Place(request.Config.GetPoint("Center"), request.Roi);
         bool changeXY = request.Config.GetBool("ChangeXY");
         int halfX = Math.Max(1, request.Config.GetInt("XPitch") / 2);
         int halfY = request.Config.GetInt("YPitch") / 2;
@@ -274,7 +274,7 @@ public sealed class WaveTextEffect : DpyTextEffect
             return (steps, Math.Max(0, height));
         }
 
-        DpyText.Draw(request.Destination, request.Roi, canvas =>
+        SkiaText.Draw(request.Destination, request.Roi, canvas =>
         {
             canvas.Translate(cx, cy);
             double phase = 0;
@@ -287,13 +287,13 @@ public sealed class WaveTextEffect : DpyTextEffect
                 int wave = (int)(height * Math.Sin(Math.PI * phase / halfX + startAngle));
                 using var paint = FontPaint(request, size);
                 string ch = repeated[i].ToString();
-                float width = paint.MeasureText(ch);
-                float lineHeight = DpyText.LineHeight(paint);
+                float width = SkiaText.Measure(paint, ch);
+                float lineHeight = SkiaText.LineHeight(paint);
                 int advance = (int)phase;
                 if (changeXY)
-                    DpyText.DrawTop(canvas, ch, -lineHeight / 2 - wave, advance - width / 2, paint);
+                    SkiaText.DrawTop(canvas, ch, -lineHeight / 2 - wave, advance - width / 2, paint);
                 else
-                    DpyText.DrawTop(canvas, ch, advance - width / 2, -lineHeight / 2 - wave, paint);
+                    SkiaText.DrawTop(canvas, ch, advance - width / 2, -lineHeight / 2 - wave, paint);
             }
         });
     }
@@ -362,12 +362,12 @@ public sealed class TextPlusEffect : DpyTextEffect
             originX = (float)(bounds.X + Math.Round(fx * bounds.Width));
             originY = (float)(bounds.Y + Math.Round(0.05 * bounds.Height));
         }
-        string[] lines = DpyText.Lines(text);
+        string[] lines = SkiaText.Lines(text);
 
-        DpyText.Draw(request.Destination, bounds, canvas =>
+        SkiaText.Draw(request.Destination, bounds, canvas =>
         {
             using var paint = FontPaint(request, fontSize);
-            float charStep = pitchOn ? charPitch : DpyText.LineHeight(paint);
+            float charStep = pitchOn ? charPitch : SkiaText.LineHeight(paint);
             canvas.Translate(originX, originY);
             // Rotate, then stretch: the aspect ratio widens the glyphs, not the rotated frame.
             canvas.RotateDegrees((float)cfg.GetDouble("Rotate"));
@@ -381,25 +381,25 @@ public sealed class TextPlusEffect : DpyTextEffect
                 switch (style)
                 {
                     case 0:
-                        if (!pitchOn) { DpyText.DrawTop(canvas, line, head, y, paint); break; }
+                        if (!pitchOn) { SkiaText.DrawTop(canvas, line, head, y, paint); break; }
                         for (int i = 0; i < line.Length; i++)
-                            DpyText.DrawTopCentered(canvas, line[i].ToString(), head + i * charPitch, y, paint);
+                            SkiaText.DrawTopCentered(canvas, line[i].ToString(), head + i * charPitch, y, paint);
                         break;
                     case 1:
-                        if (!pitchOn) { DpyText.DrawTopCentered(canvas, line, head, y, paint); break; }
+                        if (!pitchOn) { SkiaText.DrawTopCentered(canvas, line, head, y, paint); break; }
                         for (int i = 0; i < line.Length; i++)
-                            DpyText.DrawTopCentered(canvas, line[i].ToString(), head + (i - (line.Length - 1) / 2f) * charPitch, y, paint);
+                            SkiaText.DrawTopCentered(canvas, line[i].ToString(), head + (i - (line.Length - 1) / 2f) * charPitch, y, paint);
                         break;
                     case 2:
-                        if (!pitchOn) { DpyText.DrawTopRight(canvas, line, head, y, paint); break; }
+                        if (!pitchOn) { SkiaText.DrawTopRight(canvas, line, head, y, paint); break; }
                         for (int i = 0; i < line.Length; i++)
-                            DpyText.DrawTopCentered(canvas, line[line.Length - i - 1].ToString(), head - i * charPitch, y, paint);
+                            SkiaText.DrawTopCentered(canvas, line[line.Length - i - 1].ToString(), head - i * charPitch, y, paint);
                         break;
                     case 3:
                         for (int i = 0; i < line.Length; i++)
                         {
                             float x = line.Length == 1 ? justifyWidth / 2f : i * justifyWidth / (float)(line.Length - 1);
-                            DpyText.DrawTopCentered(canvas, line[i].ToString(), head + x, y, paint);
+                            SkiaText.DrawTopCentered(canvas, line[i].ToString(), head + x, y, paint);
                         }
                         break;
                     default:
@@ -407,7 +407,7 @@ public sealed class TextPlusEffect : DpyTextEffect
                         // Vertical: one character per row; columns run right (Vertical) or left (right to left).
                         float column = style == 4 ? li * lineSpacing : -li * lineSpacing - (float)fontSize / 2;
                         for (int i = 0; i < line.Length; i++)
-                            DpyText.DrawTopCentered(canvas, line[i].ToString(), column, head + i * charStep, paint);
+                            SkiaText.DrawTopCentered(canvas, line[i].ToString(), column, head + i * charStep, paint);
                         break;
                     }
                 }
@@ -452,24 +452,24 @@ public sealed class SpeechBubbleEffect : DpyTextEffect
         if (bounds.IsEmpty) return;
         int shape = cfg.GetInt("Shape");
         int direction = cfg.GetInt("Direction");
-        var (px, py) = DpyText.Place(cfg.GetPoint("Position"), bounds);
+        var (px, py) = SkiaText.Place(cfg.GetPoint("Position"), bounds);
         int u = cfg.GetInt("Width"), v = cfg.GetInt("Height");
         int outline = cfg.GetInt("OutlineWidth");
         int fontSize = cfg.GetInt("FontSize");
         ColorBgra border = cfg.GetColor("BorderColor");
         ColorBgra fillColor = cfg.GetColor("FillColor");
-        string[] lines = DpyText.Lines(cfg.GetString("Text"));
+        string[] lines = SkiaText.Lines(cfg.GetString("Text"));
 
         // The original's grid: the bubble body is 16 x 12 units, the tail leaves its lower edge.
         float w16 = 16 * u, h12 = 12 * v;
         float tailX = direction <= 2 ? 0 : w16;
         float tailY = direction <= 2 ? 2 * v * (8 - direction) : 2 * v * (11 - direction);
 
-        DpyText.Draw(request.Destination, bounds, canvas =>
+        SkiaText.Draw(request.Destination, bounds, canvas =>
         {
-            using var outer = new SKPaint { Color = DpyText.ToSk(outline > 0 ? border : fillColor), IsAntialias = true };
-            using var inner = new SKPaint { Color = DpyText.ToSk(fillColor), IsAntialias = true };
-            using var stroke = new SKPaint { Color = DpyText.ToSk(border), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Math.Max(1, outline) };
+            using var outer = new SKPaint { Color = SkiaText.ToSk(outline > 0 ? border : fillColor), IsAntialias = true };
+            using var inner = new SKPaint { Color = SkiaText.ToSk(fillColor), IsAntialias = true };
+            using var stroke = new SKPaint { Color = SkiaText.ToSk(border), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Math.Max(1, outline) };
             canvas.Translate(px, py);
 
             // Outline = the body drawn in the outline colour, then the fill inset by the outline width.
@@ -509,9 +509,9 @@ public sealed class SpeechBubbleEffect : DpyTextEffect
                 Body(inner, outline);
             }
 
-            using var paint = DpyText.Paint(DpyText.Family(cfg), fontSize, false, false, border);
+            using var paint = SkiaText.Paint(SkiaText.Family(cfg), fontSize, false, false, border);
             float lineStep = cfg.GetInt("Interlinear") * fontSize / 100f;
-            float glyph = DpyText.LineHeight(paint);
+            float glyph = SkiaText.LineHeight(paint);
             float centerX = w16 / 2 + cfg.GetInt("TextX"), centerY = h12 / 2 + cfg.GetInt("TextY");
             if (cfg.GetInt("Style") == 1)
             {
@@ -521,13 +521,13 @@ public sealed class SpeechBubbleEffect : DpyTextEffect
                 float firstColumn = centerX + (lines.Length - 1) * lineStep / 2;
                 for (int i = 0; i < lines.Length; i++)
                     for (int c = 0; c < lines[i].Length; c++)
-                        DpyText.DrawTopCentered(canvas, lines[i][c].ToString(), firstColumn - i * lineStep, top + c * glyph, paint);
+                        SkiaText.DrawTopCentered(canvas, lines[i][c].ToString(), firstColumn - i * lineStep, top + c * glyph, paint);
             }
             else
             {
                 float top = centerY - ((lines.Length - 1) * lineStep + glyph) / 2;
                 for (int i = 0; i < lines.Length; i++)
-                    DpyText.DrawTopCentered(canvas, lines[i], centerX, top + i * lineStep, paint);
+                    SkiaText.DrawTopCentered(canvas, lines[i], centerX, top + i * lineStep, paint);
             }
         });
     }

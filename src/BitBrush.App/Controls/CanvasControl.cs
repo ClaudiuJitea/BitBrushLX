@@ -49,6 +49,44 @@ public sealed class CanvasControl : Control
         BottomRight,
     }
 
+    // Cursors are native resources: create each once, not on every pointer move.
+    private static readonly Dictionary<StandardCursorType, Cursor> CursorCache = new();
+
+    private static Cursor Shared(StandardCursorType type)
+        => CursorCache.TryGetValue(type, out var cursor) ? cursor : CursorCache[type] = new Cursor(type);
+
+    /// <summary>The cursor that tells what a press on the image would do with the current tool.</summary>
+    private Cursor ToolCursor() => _panning ? Shared(StandardCursorType.SizeAll)
+        : SpacePan ? Shared(StandardCursorType.Hand)
+        : CannotPaint?.Invoke() == true ? Shared(StandardCursorType.No)
+        : Tool?.Id switch
+        {
+            null => Cursor.Default,
+            "pan" => Shared(StandardCursorType.Hand),
+            "text" => Shared(StandardCursorType.Ibeam),
+            "move-pixels" or "move-selection" => Shared(StandardCursorType.SizeAll),
+            _ => Shared(StandardCursorType.Cross),
+        };
+
+    /// <summary>The tool needs a layer, but a folder is selected.</summary>
+    public Func<bool>? CannotPaint { get; set; }
+
+    /// <summary>Re-evaluate the cursor after the tool or a modifier key changed.</summary>
+    public void UpdateCursor()
+    {
+        _hoveredHandle = CanvasResizeHandle.None;
+        _moverCursorKind = MoveHandleKind.None;
+        Cursor = ToolCursor();
+    }
+
+    private static readonly IPen GridLight = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 1);
+    private static readonly IPen GridDark = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(90, 0, 0, 0)), 1, new ImmutableDashStyle(new double[] { 2, 2 }, 0));
+
+    private static readonly IPen GuidePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(6, 182, 212)), 1);
+    private static readonly IPen SnapPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(236, 72, 153)), 1.5);
+    private static readonly IPen AxisBack = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(120, 0, 0, 0)), 1);
+    private static readonly IPen AxisPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(192, 132, 252)), 1, new ImmutableDashStyle(new double[] { 6, 5 }, 0));
+
     private static readonly IBrush DarkBackdrop = new ImmutableSolidColorBrush(Color.FromRgb(11, 12, 16));
     private static readonly IBrush LightBackdrop = new ImmutableSolidColorBrush(Color.FromRgb(217, 221, 229));
     private static readonly IPen DarkFrame = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1);
@@ -113,6 +151,11 @@ public sealed class CanvasControl : Control
     public bool ShowPixelGrid { get; set; }
     public bool SpacePan { get; set; }
     public bool ShowSelection { get; set; } = true;
+    public bool ShowGuides { get; set; } = true;
+    /// <summary>The lines a drag is aligned to at the moment; those it lies on are drawn.</summary>
+    public SnapLines? Snap { get; set; }
+    /// <summary>Where the active tool mirrors what it paints, as line segments on the image.</summary>
+    public Func<IReadOnlyList<(double X1, double Y1, double X2, double Y2)>>? SymmetryAxes { get; set; }
     public ColorBgra CheckerLight { get; set; } = new(255, 255, 255, 255);
     public ColorBgra CheckerDark { get; set; } = new(204, 204, 204, 255);
     public int CheckerSize { get; set; } = 8;
@@ -217,7 +260,7 @@ public sealed class CanvasControl : Control
         rect = rect.Intersect(_view.Bounds);
         if (rect.IsEmpty) return;
         var view = _view;
-        var layers = Document.Layers.Where(l => l.Visible && l.Opacity > 0).ToArray();
+        var plan = LayerPlan.Of(Document);
         var light = CheckerLight;
         var dark = CheckerDark;
         int cell = Math.Max(1, CheckerSize);
@@ -238,7 +281,7 @@ public sealed class CanvasControl : Control
                     viewPixels[row + x] = ((x / cell + checkerY) & 1) == 0 ? light : dark;
                 }
             }
-            foreach (var layer in layers) Compositor.CompositeLayerRegion(view, layer, band);
+            Compositor.Draw(plan, view, band);
             var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(band.Width * 4);
             try
             {
@@ -284,12 +327,16 @@ public sealed class CanvasControl : Control
         CheckerDark = new ColorBgra(v, v, v, 255);
     }
 
-    public void ZoomToWindow()
+    /// <summary>
+    /// Fit the document in the window. A small one keeps its real size, unless <paramref name="enlarge"/> asks for it to
+    /// fill the window: then by a whole factor, so that all its pixels stay equally large.
+    /// </summary>
+    public void ZoomToWindow(bool enlarge = false)
     {
         if (Document is null || Bounds.Width <= 0 || Bounds.Height <= 0) { Zoom = 1; OffsetX = OffsetY = ViewMargin; return; }
         double margin = 32;
         double z = Math.Min((Bounds.Width - margin) / Document.Width, (Bounds.Height - margin) / Document.Height);
-        Zoom = Math.Clamp(Math.Min(1.0, z), 0.01, 32);
+        Zoom = Math.Clamp(z <= 1 ? z : enlarge ? Math.Floor(z) : 1, 0.01, 32);
         Center();
     }
 
@@ -410,14 +457,15 @@ public sealed class CanvasControl : Control
         }
         // HighQuality rebuilds mipmaps for every new upload of the bitmap, which is every frame while painting;
         // Medium (bilinear) is visually equivalent at the zoom levels where it applies and far cheaper.
-        RenderOptions.SetBitmapInterpolationMode(this, Zoom >= 2 ? BitmapInterpolationMode.None
-            : Zoom >= 0.5 ? BitmapInterpolationMode.MediumQuality : BitmapInterpolationMode.HighQuality);
-        context.DrawImage(_bitmap, new Rect(0, 0, Document.Width, Document.Height), dest);
+        // Pushed with the drawing: set as a property of the control it would only count from the next repaint on, and a
+        // jump to a high zoom would stay blurred until then.
+        var filter = Zoom >= 2 ? BitmapInterpolationMode.None : Zoom >= 0.5 ? BitmapInterpolationMode.MediumQuality : BitmapInterpolationMode.HighQuality;
+        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = filter }))
+            context.DrawImage(_bitmap, new Rect(0, 0, Document.Width, Document.Height), dest);
         context.DrawRectangle(null, light ? LightFrame : DarkFrame, dest);
 
         if (ShowPixelGrid && Zoom >= 8)
         {
-            var gridPen = new Pen(new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)), 1);
             int startX = Math.Max(0, (int)Math.Floor((0 - OffsetX) / Zoom));
             int endX = Math.Min(Document.Width, (int)Math.Ceiling((Bounds.Width - OffsetX) / Zoom));
             int startY = Math.Max(0, (int)Math.Floor((0 - OffsetY) / Zoom));
@@ -425,13 +473,47 @@ public sealed class CanvasControl : Control
             for (int x = startX; x <= endX; x++)
             {
                 double sx = OffsetX + x * Zoom;
-                context.DrawLine(gridPen, new Point(sx, OffsetY), new Point(sx, OffsetY + Document.Height * Zoom));
+                DrawGridLine(new Point(sx, Math.Max(0, OffsetY)), new Point(sx, Math.Min(Bounds.Height, OffsetY + Document.Height * Zoom)));
             }
             for (int y = startY; y <= endY; y++)
             {
                 double sy = OffsetY + y * Zoom;
-                context.DrawLine(gridPen, new Point(OffsetX, sy), new Point(OffsetX + Document.Width * Zoom, sy));
+                DrawGridLine(new Point(Math.Max(0, OffsetX), sy), new Point(Math.Min(Bounds.Width, OffsetX + Document.Width * Zoom), sy));
             }
+
+            // Light line, dark dashes: visible on any image color.
+            void DrawGridLine(Point a, Point b)
+            {
+                context.DrawLine(GridLight, a, b);
+                context.DrawLine(GridDark, a, b);
+            }
+        }
+
+        if (ShowGuides)
+        {
+            foreach (var guide in Document.Guides) DrawAcross(GuidePen, guide.Vertical, guide.Position);
+        }
+        if (SymmetryAxes?.Invoke() is { Count: > 0 } axes)
+        {
+            foreach (var (x1, y1, x2, y2) in axes)
+            {
+                var (a, b) = (ImageToScreen(x1, y1), ImageToScreen(x2, y2));
+                context.DrawLine(AxisBack, new Point(a.X, a.Y), new Point(b.X, b.Y));
+                context.DrawLine(AxisPen, new Point(a.X, a.Y), new Point(b.X, b.Y));
+            }
+        }
+        if (Snap is { } snap && _toolPressed)
+        {
+            if (snap.HitX is { } hx) DrawAcross(SnapPen, true, hx);
+            if (snap.HitY is { } hy) DrawAcross(SnapPen, false, hy);
+        }
+
+        // On whole screen pixels, so that the line stays one pixel thin.
+        void DrawAcross(IPen linePen, bool vertical, double position)
+        {
+            double at = Math.Round(vertical ? OffsetX + position * Zoom : OffsetY + position * Zoom) + 0.5;
+            if (vertical) context.DrawLine(linePen, new Point(at, 0), new Point(at, Bounds.Height));
+            else context.DrawLine(linePen, new Point(0, at), new Point(Bounds.Width, at));
         }
 
         if (_zoomDragging && _zoomRect.Width > 1 && _zoomRect.Height > 1)
@@ -482,7 +564,7 @@ public sealed class CanvasControl : Control
                 var (sx2, sy2) = ImageToScreen(x2, y2);
                 context.DrawRectangle(null, boxPen, new Rect(new Point(Math.Min(sx1, sx2), Math.Min(sy1, sy2)), new Size(Math.Abs(sx2 - sx1), Math.Abs(sy2 - sy1))));
             }
-            bool isCurveNubs = Tool is LineCurveTool { IsActive: true } or ShapesTool { IsActive: true } or TextTool { IsActive: true } or MovePixelsTool { IsFloating: true };
+            bool isCurveNubs = Tool is LineCurveTool { IsActive: true } or ShapesTool { IsActive: true } or TextTool { IsActive: true } or MovePixelsTool { IsFloating: true } or GradientTool { IsActive: true };
             IBrush nubFill = isCurveNubs ? Brushes.White : new SolidColorBrush(Color.FromRgb(96, 165, 250));
             var nubBorder = isCurveNubs ? new Pen(new SolidColorBrush(Color.FromRgb(59, 130, 246)), 1.8) : null;
             double nubRadius = isCurveNubs ? 5.0 : 3.0;
@@ -621,7 +703,9 @@ public sealed class CanvasControl : Control
         Focus();
         if (Document is null) return;
         var point = e.GetCurrentPoint(this);
-        bool pan = point.Properties.IsMiddleButtonPressed || (SpacePan && point.Properties.IsLeftButtonPressed);
+        // A second button pressed during a drag belongs to that drag; starting another action would leave it half done.
+        if (_panning || _zoomDragging || _resizingCanvas || _toolPressed) { e.Handled = true; return; }
+        bool pan = point.Properties.IsMiddleButtonPressed || ((SpacePan || Tool?.Id == "pan") && point.Properties.IsLeftButtonPressed);
         if (Tool?.Id == "zoom" && point.Properties.IsLeftButtonPressed)
         {
             _zoomDragging = true;
@@ -637,6 +721,7 @@ public sealed class CanvasControl : Control
             _panStart = point.Position;
             _panOffsetX = OffsetX;
             _panOffsetY = OffsetY;
+            Cursor = ToolCursor();
             e.Pointer.Capture(this);
             e.Handled = true;
             return;
@@ -656,13 +741,18 @@ public sealed class CanvasControl : Control
                 return;
             }
         }
-        var input = MakeInput(e, point);
-        ToolPointerDown?.Invoke(input);
+        if (Tool?.Id == "pan") return;
+        // On release the button is no longer reported as pressed, so remember which one started the drag.
+        _toolButton = point.Properties.IsRightButtonPressed ? PointerButton.Right : PointerButton.Left;
+        _toolPressed = true;
+        ToolPointerDown?.Invoke(MakeInput(e, point));
         e.Pointer.Capture(this);
         e.Handled = true;
     }
 
     private MoveHandleKind _moverCursorKind;
+    private PointerButton _toolButton = PointerButton.Left;
+    private bool _toolPressed;
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -714,10 +804,10 @@ public sealed class CanvasControl : Control
                 _hoveredHandle = hit;
                 Cursor = hit switch
                 {
-                    CanvasResizeHandle.Right => new Cursor(StandardCursorType.SizeWestEast),
-                    CanvasResizeHandle.Bottom => new Cursor(StandardCursorType.SizeNorthSouth),
-                    CanvasResizeHandle.BottomRight => new Cursor(StandardCursorType.BottomRightCorner),
-                    _ => Cursor.Default,
+                    CanvasResizeHandle.Right => Shared(StandardCursorType.SizeWestEast),
+                    CanvasResizeHandle.Bottom => Shared(StandardCursorType.SizeNorthSouth),
+                    CanvasResizeHandle.BottomRight => Shared(StandardCursorType.BottomRightCorner),
+                    _ => ToolCursor(),
                 };
                 InvalidateVisual();
             }
@@ -731,30 +821,36 @@ public sealed class CanvasControl : Control
                 _moverCursorKind = kind;
                 Cursor = kind switch
                 {
-                    MoveHandleKind.Move => new Cursor(StandardCursorType.SizeAll),
-                    MoveHandleKind.ScaleWE => new Cursor(StandardCursorType.SizeWestEast),
-                    MoveHandleKind.ScaleNS => new Cursor(StandardCursorType.SizeNorthSouth),
-                    MoveHandleKind.ScaleNWSE => new Cursor(StandardCursorType.TopLeftCorner),
-                    MoveHandleKind.ScaleNESW => new Cursor(StandardCursorType.TopRightCorner),
-                    MoveHandleKind.Rotate => new Cursor(StandardCursorType.Hand),
-                    _ => Cursor.Default,
+                    MoveHandleKind.Move => Shared(StandardCursorType.SizeAll),
+                    MoveHandleKind.ScaleWE => Shared(StandardCursorType.SizeWestEast),
+                    MoveHandleKind.ScaleNS => Shared(StandardCursorType.SizeNorthSouth),
+                    MoveHandleKind.ScaleNWSE => Shared(StandardCursorType.TopLeftCorner),
+                    MoveHandleKind.ScaleNESW => Shared(StandardCursorType.TopRightCorner),
+                    MoveHandleKind.Rotate => Shared(StandardCursorType.Hand),
+                    _ => ToolCursor(),
                 };
             }
         }
-        else if (Tool is LineCurveTool { CanRotate: true } or TextTool { CanRotate: true } && !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed)
+        else if (Tool is LineCurveTool { CanRotate: true } or TextTool { CanRotate: true } or GradientTool { IsActive: true } && !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed)
         {
-            bool overHandle = Tool is LineCurveTool curve ? curve.IsOverRotateHandle(ix, iy, Zoom) : ((TextTool)Tool).IsOverRotateHandle(ix, iy, Zoom);
+            bool overHandle = Tool switch
+            {
+                LineCurveTool curve => curve.IsOverRotateHandle(ix, iy, Zoom),
+                TextTool text => text.IsOverRotateHandle(ix, iy, Zoom),
+                GradientTool gradient => gradient.IsOverHandle(ix, iy, Zoom),
+                _ => false,
+            };
             var kind = overHandle ? MoveHandleKind.Rotate : MoveHandleKind.None;
             if (kind != _moverCursorKind)
             {
                 _moverCursorKind = kind;
-                Cursor = kind == MoveHandleKind.Rotate ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+                Cursor = kind == MoveHandleKind.Rotate ? Shared(StandardCursorType.Hand) : ToolCursor();
             }
         }
-        else if (_moverCursorKind != MoveHandleKind.None && Tool is not MovePixelsTool { IsFloating: true } && Tool is not LineCurveTool { CanRotate: true } && Tool is not TextTool { CanRotate: true })
+        else if (_moverCursorKind != MoveHandleKind.None && Tool is not MovePixelsTool { IsFloating: true } && Tool is not LineCurveTool { CanRotate: true } && Tool is not TextTool { CanRotate: true } && Tool is not GradientTool { IsActive: true })
         {
             _moverCursorKind = MoveHandleKind.None;
-            Cursor = Cursor.Default;
+            Cursor = ToolCursor();
         }
         ImagePointerMoved?.Invoke(ix, iy);
         ToolPointerMove?.Invoke(MakeInput(e, point));
@@ -807,14 +903,41 @@ public sealed class CanvasControl : Control
         if (_panning)
         {
             _panning = false;
+            Cursor = ToolCursor();
             e.Pointer.Capture(null);
             e.Handled = true;
             return;
         }
+        if (!_toolPressed) return;
+        // Releasing some other button than the one that started the drag does not end it.
+        if (e.InitialPressMouseButton is MouseButton.Left or MouseButton.Right
+            && (e.InitialPressMouseButton == MouseButton.Right) != (_toolButton == PointerButton.Right)) return;
+        _toolPressed = false;
         var point = e.GetCurrentPoint(this);
         ToolPointerUp?.Invoke(MakeInput(e, point));
         e.Pointer.Capture(null);
     }
+
+    /// <summary>The system took the pointer away mid-drag (a dialog, a workspace switch): end the drag where it is.</summary>
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_toolPressed)
+        {
+            _toolPressed = false;
+            ToolPointerUp?.Invoke(_lastInput);
+        }
+        if (_panning || _zoomDragging || _resizingCanvas)
+        {
+            _panning = _zoomDragging = _resizingCanvas = false;
+            _activeHandle = CanvasResizeHandle.None;
+            _zoomRect = default;
+            Cursor = ToolCursor();
+            InvalidateVisual();
+        }
+    }
+
+    private PointerInput _lastInput;
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
@@ -854,7 +977,7 @@ public sealed class CanvasControl : Control
         if (!_resizingCanvas && _hoveredHandle != CanvasResizeHandle.None)
         {
             _hoveredHandle = CanvasResizeHandle.None;
-            Cursor = Cursor.Default;
+            Cursor = ToolCursor();
             InvalidateVisual();
         }
         if (Tool is not null && Tool.IsActive) return;
@@ -866,9 +989,10 @@ public sealed class CanvasControl : Control
     {
         var (ix, iy) = ScreenToImage(point.Position.X, point.Position.Y);
         var props = point.Properties;
-        var button = props.IsRightButtonPressed ? PointerButton.Right : props.IsMiddleButtonPressed ? PointerButton.Middle : PointerButton.Left;
+        var button = _toolPressed || e is PointerReleasedEventArgs ? _toolButton
+            : props.IsRightButtonPressed ? PointerButton.Right : props.IsMiddleButtonPressed ? PointerButton.Middle : PointerButton.Left;
         double pressure = point.Pointer.Type == PointerType.Pen && props.Pressure > 0 ? props.Pressure : 1.0;
-        return new PointerInput(ix, iy, button,
+        return _lastInput = new PointerInput(ix, iy, button,
             e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Control),
             e.KeyModifiers.HasFlag(KeyModifiers.Alt), pressure);
     }

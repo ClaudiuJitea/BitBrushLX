@@ -1,0 +1,42 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      # The text tests draw real letters.
+      - name: Install fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core
+
+      # Warnings are errors in every project (Directory.Build.props).
+      - name: Build
+        run: dotnet build BitBrushLX.slnx
+
+      - name: Test
+        run: dotnet test BitBrushLX.slnx --no-build --logger "console;verbosity=minimal"
+
+      - name: Check the plugin pack
+        run: dotnet run --project PluginsBitBrushLX/tests/Smoke -c Release -- PluginsBitBrushLX/dist

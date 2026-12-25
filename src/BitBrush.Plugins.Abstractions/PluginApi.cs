@@ -61,6 +61,13 @@ public sealed class PluginLoader
         return result;
     }
 
+    public PluginLoadResult LoadFile(string path)
+    {
+        var result = new PluginLoadResult();
+        LoadAssembly(path, result, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        return result;
+    }
+
     private void LoadAssembly(string path, PluginLoadResult result, HashSet<string> seen)
     {
         try
@@ -80,7 +87,7 @@ public sealed class PluginLoader
                     found = true;
                 }
             }
-            if (!found) result.Errors.Add(new PluginLoadError { Path = path, Message = "No IBitBrushPlugin implementation found." });
+            if (!found) result.Errors.Add(new PluginLoadError { Path = path, Message = "This is not a BitBrushLX plugin." });
         }
         catch (Exception ex)
         {
@@ -97,8 +104,16 @@ public sealed class PluginLoader
             _resolver = new AssemblyDependencyResolver(pluginPath);
         }
 
+        // Always the app's own copies: a plugin's build folder often holds copies of them too, and with those its types
+        // would not be the ones the app knows.
+        private static readonly HashSet<string> Shared = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "BitBrush.Core", "BitBrush.Imaging", "BitBrush.IO", "BitBrush.Plugins.Abstractions", "SkiaSharp",
+        };
+
         protected override Assembly? Load(AssemblyName assemblyName)
         {
+            if (assemblyName.Name is { } name && Shared.Contains(name)) return null;
             string? path = _resolver.ResolveAssemblyToPath(assemblyName);
             return path is null ? null : LoadFromAssemblyPath(path);
         }

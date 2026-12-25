@@ -16,12 +16,25 @@ public sealed class SaveOptions
     public bool Lossless { get; set; }
     public SaveBitDepth BitDepth { get; set; } = SaveBitDepth.ThirtyTwo;
     public string? FormatSpecific { get; set; }
+    /// <summary>Edge lengths of the images in an icon file; empty for one image in the size of the picture.</summary>
+    public IReadOnlyList<int> IconSizes { get; set; } = Array.Empty<int>();
+    /// <summary>Date, camera, place and so on, as they came with the photo.</summary>
+    public PhotoInfoMode PhotoInfo { get; set; }
+    /// <summary>Write every visible layer as a frame of an animation, from the bottom up, instead of one flat picture (GIF).</summary>
+    public bool Animate { get; set; }
+    /// <summary>How long the frames that do not say so themselves are shown, in milliseconds.</summary>
+    public int FrameDelay { get; set; } = 100;
+    /// <summary>Show this delay for all frames, whatever the layers say.</summary>
+    public bool SameDelay { get; set; }
+    public bool Loop { get; set; } = true;
 }
 
 public sealed class LoadResult
 {
     public required Document Document { get; init; }
     public required string FileTypeName { get; init; }
+    /// <summary>Something about the loaded image that the user should know, such as frames that had to be left out.</summary>
+    public string? Notice { get; init; }
 }
 
 /// <summary>
@@ -67,6 +80,9 @@ public static class FileTypeRegistry
         _types.Add(type);
     }
 
+    /// <summary>Stop offering a plugin's file type.</summary>
+    public static bool Unregister(IFileType type) => _types.Remove(type);
+
     public static IFileType? ForExtension(string path)
     {
         string ext = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
@@ -94,7 +110,7 @@ public static class FileTypeRegistry
 
 public static class ImageIO
 {
-    /// <summary>Load the first image of a file into a one-layer document.</summary>
+    /// <summary>Load a file: a native document with its layers, an animation with a layer for every frame, anything else as one layer.</summary>
     public static LoadResult Load(string path)
     {
         var type = FileTypeRegistry.ForFile(path) ?? throw new NotSupportedException($"Unsupported file type: {Path.GetFileName(path)}");
@@ -105,6 +121,14 @@ public static class ImageIO
         result.Document.Name = Path.GetFileNameWithoutExtension(path);
         result.Document.MarkSaved();
         return result;
+    }
+
+    /// <summary>Load a file as one picture: all its layers merged, but of an animation only the first frame.</summary>
+    public static Surface LoadPicture(string path)
+    {
+        using var document = Load(path).Document;
+        bool frames = document.LayerCount > 1 && document.Layers.All(l => l.FrameDelay > 0);
+        return frames ? document.Layers[0].Surface.Clone() : document.Flatten();
     }
 
     public static void Save(Document document, string path, SaveOptions? options = null)

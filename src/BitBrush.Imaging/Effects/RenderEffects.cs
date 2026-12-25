@@ -335,8 +335,8 @@ public sealed class VignetteEffect : EffectBase
 {
     public VignetteEffect()
     {
-        Add(EffectProperty.Double("Radius", "Radius", 0.5, 0.1, 4.0, 0.01));
-        Add(EffectProperty.Double("Strength", "Strength", 1.0, 0.0, 1.0, 0.01));
+        Add(EffectProperty.Double("Radius", "Radius", 1.0, 0.1, 4.0, 0.01));
+        Add(EffectProperty.Double("Strength", "Strength", 0.8, 0.0, 1.0, 0.01));
         Add(EffectProperty.Point("Offset", "Center", 0.5, 0.5));
     }
 

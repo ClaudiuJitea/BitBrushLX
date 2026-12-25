@@ -129,48 +129,4 @@ internal static class Raster
             DrawLine(dst, a.X, a.Y, b.X, b.Y, color, thickness, antiAlias);
         }
     }
-
-    public static void DrawText(Surface dst, string text, double x, double y, int scale, ColorBgra color,
-        int outline = 0, ColorBgra? outlineColor = null, bool centered = false, bool shadow = false, ColorBgra? shadowColor = null)
-    {
-        if (string.IsNullOrEmpty(text)) return;
-        scale = Math.Max(1, scale);
-        var lines = text.Replace("\r", string.Empty).Split('\n');
-        int lineHeight = Font5x7.LineHeight(scale);
-        for (int line = 0; line < lines.Length; line++)
-        {
-            string s = lines[line];
-            int width = Font5x7.Measure(s, scale);
-            double lx = centered ? x - width / 2.0 : x;
-            double ly = y + line * lineHeight;
-            if (shadow && shadowColor is { } sc)
-                DrawTextLine(dst, s, lx + scale * 2, ly + scale * 2, scale, sc, 0, null);
-            if (outline > 0 && outlineColor is { } oc)
-            {
-                for (int oy = -outline; oy <= outline; oy++)
-                    for (int ox = -outline; ox <= outline; ox++)
-                        if (ox != 0 || oy != 0)
-                            DrawTextLine(dst, s, lx + ox * scale, ly + oy * scale, scale, oc, 0, null);
-            }
-            DrawTextLine(dst, s, lx, ly, scale, color, 0, null);
-        }
-    }
-
-    private static void DrawTextLine(Surface dst, string text, double x, double y, int scale, ColorBgra color, int _, object? __)
-    {
-        for (int i = 0; i < text.Length; i++)
-        {
-            char c = text[i];
-            double gx = x + i * 6 * scale;
-            for (int row = 0; row < Font5x7.Rows; row++)
-            {
-                for (int col = 0; col < 5; col++)
-                {
-                    if (!Font5x7.IsSet(c, row, col)) continue;
-                    FillRect(dst, new RectI((int)Math.Round(gx + col * scale), (int)Math.Round(y + row * scale), scale, scale), color);
-                }
-            }
-        }
-    }
-
 }

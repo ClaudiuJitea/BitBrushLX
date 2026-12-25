@@ -265,3 +265,53 @@ a decode through a second, independent decoder; `Gif_StreamKeepsItsHeaderAndTrai
 `Gif_PixelBelowAlphaThreshold_DecodesAsBlack`, which hold the file framing and the reserved index-0
 behaviour still; and `Gif_WriteIsDeterministic`, which saves one picture twice and requires identical
 bytes.
+
+## ADR-0017 — A GIF can hold one picture or an animation
+
+**Status.** Accepted. Replaces the limitations recorded in ADR-0016 on frames, transparency and options.
+
+**Context.** Opening an animated GIF used to show its first frame only, and saving it destroyed the animation.
+
+**Decision.** A file with several frames opens as one layer per frame, each a complete picture with its time in
+`Layer.FrameDelay`. Saving asks whether the visible layers are one picture or frames; frames are the default when
+the layers have times. Every frame gets a palette of its own from the quantiser. When no pixel is transparent, only
+the rectangle that differs from the frame before is written.
+
+**Limits.** Pixels are either opaque or transparent, and there is no interlacing. Images above 256 million pixels in
+all frames together are cut off with a notice, as every frame is held in memory.
+
+**Pinned by.** `AnimationTests` in `PhotoInfoTests.cs`, and `GifOptions_OfferAnAnimation_AndChooseItForFrames`.
+
+## ADR-0018 — Text layers remember their text, not the other way round
+
+**Status.** Accepted.
+
+**Context.** Text became pixels as soon as it was applied, so a typing mistake meant starting again.
+
+**Decision.** A text layer is an ordinary layer whose pixels happen to match `Layer.Text`. Everything that draws or
+saves layers uses the pixels, so files look the same on a computer without the font. Any edit of the pixels drops the
+text, and undo restores it. Moving, turning and evenly resizing change the description along with the pixels; what a
+description cannot express, such as mirroring or skewing, leaves pixels.
+
+**Pinned by.** `TransformedText_ReopensInTheSamePlace`, `History_RestoresEveryStepExactly_AfterRandomEditing`.
+
+## ADR-0019 — Folders are labels on a flat layer list
+
+**Status.** Accepted.
+
+**Context.** Tools, effects, history, file formats and plugins all address layers by their place in `Document.Layers`.
+Making that a tree would have changed every one of them, and the plugin interface with them.
+
+**Decision.** The list stays flat, and layers and folders point to the folder they are in. `Document` keeps the layers of
+a folder next to each other and drops a folder with its last layer, so there is no order to store for empty ones. A new
+folder passes its layers through: grouping never changes the picture. With a blend mode, less than full opacity, or a
+layer clipped to it, its layers are first drawn on their own and then blended as one. While a folder is selected, what
+changes pixels refuses with a hint instead of guessing a layer; moving, mirroring, copying and merging take all of it.
+
+The native format stores the folders next to the layers. The version number rises only when an older version would show
+a different picture (masks, clipping, hidden, faded or blended folders), so that it refuses those files.
+
+**Limits.** No masks on folders and no empty folders.
+
+**Pinned by.** `ThePicture_MatchesAPlainReference_ForAnyMixOfFoldersMasksAndClipping`, `FolderFileTests`,
+`History_RestoresEveryStepExactly_AfterRandomEditing`, `RowsAreDraggedIntoAndOutOfFolders_WithTheMouse`.

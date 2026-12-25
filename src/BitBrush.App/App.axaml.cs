@@ -10,7 +10,7 @@ namespace BitBrush.App;
 
 public sealed partial class App : Application
 {
-    public static AppSettings Settings { get; private set; } = new();
+    public static AppSettings Settings { get; internal set; } = new();
     public static SettingsService SettingsService { get; private set; } = null!;
     public static List<string> StartupFiles { get; } = new();
     public static SingleInstance? SingleInstance { get; set; }
@@ -23,6 +23,7 @@ public sealed partial class App : Application
         Services = CompositionRoot.Build();
         SettingsService = Services.GetRequiredService<SettingsService>();
         Settings = SettingsService.Load();
+        CrashLog.Folder = SettingsService.CacheDirectory;
         RequestedThemeVariant = Settings.Theme switch
         {
             "Light" => ThemeVariant.Light,
@@ -31,8 +32,11 @@ public sealed partial class App : Application
         };
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            var window = new MainWindow();
+            desktop.MainWindow = window;
+            Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) => e.Handled = window.HandleUnexpectedError(e.Exception);
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            _ = Task.Run(SettingsService.DeleteOldHistory);
         }
         base.OnFrameworkInitializationCompleted();
     }

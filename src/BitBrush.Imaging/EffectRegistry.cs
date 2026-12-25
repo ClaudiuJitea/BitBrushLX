@@ -10,6 +10,7 @@ public static class EffectRegistry
 {
     private static readonly List<IEffect> _effects = new();
     private static readonly Dictionary<string, IEffect> _byId = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> _builtIn;
 
     static EffectRegistry()
     {
@@ -77,6 +78,13 @@ public static class EffectRegistry
         Register(new LinocutEffect());
         Register(new FrostedGlassEffect());
         Register(new SoftenPortraitEffect());
+        Register(new VibranceEffect());
+        Register(new ThresholdEffect());
+        Register(new ChannelMixerEffect());
+        Register(new HighPassEffect());
+        Register(new ChromaticAberrationEffect());
+        Register(new TiltShiftEffect());
+        _builtIn = _byId.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public static IReadOnlyList<IEffect> All => _effects;
@@ -90,6 +98,13 @@ public static class EffectRegistry
         if (_byId.ContainsKey(effect.Id)) throw new InvalidOperationException($"Duplicate effect id: {effect.Id}");
         _effects.Add(effect);
         _byId[effect.Id] = effect;
+    }
+
+    /// <summary>Stop offering a plugin's effect. The built-in ones stay.</summary>
+    public static bool Unregister(string id)
+    {
+        if (_builtIn.Contains(id) || !_byId.Remove(id, out var effect)) return false;
+        return _effects.Remove(effect);
     }
 
     public static IEffect? Find(string id) => _byId.TryGetValue(id, out var effect) ? effect : null;

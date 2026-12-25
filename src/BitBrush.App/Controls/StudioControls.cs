@@ -62,7 +62,8 @@ public sealed class StudioNumberStepper : Border
             if (e.Key == Key.Enter)
             {
                 CommitInput();
-                e.Handled = true;
+                // In a dialog, Enter goes on to the default button; on the options bar it gives the keyboard back to the canvas.
+                if (EnterPressed is not null) { EnterPressed(); e.Handled = true; }
             }
             else if (e.Key == Key.Up)
             {
@@ -111,6 +112,9 @@ public sealed class StudioNumberStepper : Border
     }
 
     public event Action<double>? ValueChanged;
+
+    /// <summary>Set by a host that has its own use for Enter once the value has been taken over.</summary>
+    public Action? EnterPressed { get; set; }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {

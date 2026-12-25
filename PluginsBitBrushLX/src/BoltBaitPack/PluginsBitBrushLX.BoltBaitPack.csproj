@@ -2,6 +2,7 @@
   <PropertyGroup>
     <RootNamespace>PluginsBitBrushLX.BoltBaitPack</RootNamespace>
     <AssemblyName>PluginsBitBrushLX.BoltBaitPack</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>BoltBait effect pack for BitBrushLX.</Description>
   </PropertyGroup>
 
@@ -9,6 +10,13 @@
     <Compile Include="../../shared/Compat/CompatMath.cs" Link="Shared/CompatMath.cs" />
     <Compile Include="../../shared/Kernels/PortMath.cs" Link="Shared/PortMath.cs" />
     <Compile Include="../../shared/Kernels/DiskKernel.cs" Link="Shared/DiskKernel.cs" />
+    <Compile Include="../../shared/Text/SkiaText.cs" Link="Shared/SkiaText.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Text is drawn with SkiaSharp, the engine and version BitBrushLX ships for its own Text tool.
+         Compile against it only: the host's copy is used at run time, so it is not bundled. -->
+    <PackageReference Include="SkiaSharp" Version="2.88.9" ExcludeAssets="runtime;native" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

@@ -65,3 +65,28 @@ public sealed class SurfaceTests
         Assert.True(pixel.B is > 120 and < 135);
     }
 }
+
+public sealed class ContentBoundsTests
+{
+    [Fact]
+    public void FindsWhatIsNotTransparent()
+    {
+        using var surface = new Surface(40, 30);
+        Assert.True(ImageOps.ContentBounds(surface).IsEmpty);
+        surface[5, 6] = ColorBgra.Black;
+        surface[20, 6] = ColorBgra.Black;
+        surface[12, 25] = new ColorBgra(0, 0, 0, 1); // the lowest row lies inside the columns of the others
+        Assert.Equal(new RectI(5, 6, 16, 20), ImageOps.ContentBounds(surface));
+    }
+
+    [Fact]
+    public void OfAnOpaquePicture_IsWhatDiffersFromTheBorderColor()
+    {
+        using var surface = new Surface(40, 30, ColorBgra.White);
+        Assert.True(ImageOps.ContentBounds(surface).IsEmpty);
+        surface[0, 29] = new ColorBgra(250, 252, 251, 255); // noise, as JPEG leaves it
+        surface[10, 11] = ColorBgra.Black;
+        surface[30, 20] = new ColorBgra(200, 255, 255, 255);
+        Assert.Equal(new RectI(10, 11, 21, 10), ImageOps.ContentBounds(surface));
+    }
+}

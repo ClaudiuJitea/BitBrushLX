@@ -36,14 +36,14 @@ One package, no account, free and open source.
 
 For Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin OS and other Debian-based systems (64-bit Intel/AMD).
 
-1. Download `bitbrushlx_0.2.15_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
+1. Download `bitbrushlx_0.3.0_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
 2. Double-click the file and choose **Install**.
 3. Open **BitBrushLX** from your applications menu.
 
 Prefer the terminal? Run this in the download folder:
 
 ```bash
-sudo apt install ./bitbrushlx_0.2.15_amd64.deb
+sudo apt install ./bitbrushlx_0.3.0_amd64.deb
 ```
 
 Any missing system libraries are installed automatically. Installing a newer version upgrades the app in
@@ -57,8 +57,17 @@ On another distribution, [build from source](#build-from-source) or use the AppI
 ### Paint and draw
 
 - Paintbrush, eraser, paint bucket, clone stamp, recolor and color picker, with pen pressure support
+- Brush tips such as chalk, splatter and calligraphy, or your own from any picture or selection
+- Symmetry that mirrors every stroke or repeats it around the center, up to 32 times
+- Smoothing for steady brush strokes, and `Shift`+click for a straight line from the last one
 - Gradients in 7 types and 3 repeat modes, lines and curves with dashes and caps, 16 shapes, and text
-- Rectangle, ellipse, lasso and magic-wand selections that you can add, subtract, intersect or invert
+- Gradients, shapes, lines, text and pasted images stay adjustable until you press `Enter`
+- Text stays text: click it with the Text tool at any time to change the words, font or color
+- Move, resize, rotate, skew and distort pixels, or pull them into perspective
+- Guides from the rulers that selections, shapes and moved pixels snap to
+- Rectangle, ellipse, lasso and magic-wand selections that you can add, subtract, intersect or invert, and then
+  expand, contract, feather or turn into a border; with a fixed ratio or size when you need one
+- Your own swatches: edit them in place, or open GIMP and Paint.NET palettes
 
 ### Pixel art
 
@@ -71,16 +80,25 @@ On another distribution, [build from source](#build-from-source) or use the AppI
 
 ### Layers and history
 
-- Layers with opacity, 14 blend modes, drag-to-reorder, merge, duplicate, flip and rotate
+- Layers with opacity and 14 blend modes right in the panel, drag-to-reorder, merge, duplicate, flip and rotate
+- Layer folders, also inside each other, that are moved, hidden, faded, blended and merged as one
+- Layer masks hide parts of a layer without erasing them, and can be painted on like any picture
+- Clip a layer to the one below it, so that shading and color stay inside its outline
+- Lock a layer's transparency to recolor what is there without painting over its edges
+- Copy a selection straight to its own layer, or select everything a layer contains
 - Several images open at once in tabs, with a marker for unsaved changes
 - A history panel that jumps to any step; large steps move to disk instead of filling memory
 
+<img src="docs/screenshots/layers.png" alt="A landscape in layer folders: a title on its own layer, a forest that fades out through a mask, and evening light clipped to the mountains" width="100%">
+
 ### Effects and adjustments
 
-- **14 adjustments**, including Curves, Levels, Hue / Saturation, Exposure, Temperature / Tint and Highlights / Shadows
-- **50 effects** across Artistic, Blurs, Color, Distort, Noise, Object, Photo, Render and Stylize
+- **17 adjustments**, including Curves, Levels, Hue / Saturation, Vibrance, Channel Mixer and Highlights / Shadows
+- **53 effects**, from Gaussian Blur and High Pass to Tilt-Shift, Oil Painting and Clouds
 - **106 more in the bundled [plugin pack](PluginsBitBrushLX)**, including Liquify, Smudge, Grid Warp, Drop Shadow,
   text effects and the full BoltBait collection
+- Menus sorted by what you want to do: Blur, Sharpen and Repair, Photo, Artistic, Distort, Object, Render, Text and more
+- Press `Ctrl+E` and type a few letters to find any effect or command
 
 <table>
   <tr>
@@ -90,6 +108,14 @@ On another distribution, [build from source](#build-from-source) or use the AppI
   <tr>
     <td align="center"><b>Curves</b> with a histogram and free control points</td>
     <td align="center"><b>Levels</b> with per-channel control</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/find.png" alt="Searching for blur in the Find Command window"></td>
+    <td align="center"><img src="docs/screenshots/plugins.png" alt="Plugins window listing the bundled plugins"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Find Command</b> (<code>Ctrl+E</code>) for every effect and menu command</td>
+    <td align="center"><b>Plugins</b> can be searched, switched off and added</td>
   </tr>
 </table>
 
@@ -104,11 +130,14 @@ On another distribution, [build from source](#build-from-source) or use the AppI
 
 | Format | Open | Save | Notes |
 |---|:---:|:---:|---|
-| BBLX | ✓ | ✓ | Native format; keeps every layer, blend mode and opacity |
-| PNG, JPEG, WebP, BMP, TIFF, TGA | ✓ | ✓ | Layers are flattened when saving |
-| GIF | ✓ | ✓ | Saves a single frame |
-| ICO | ✓ | ✓ | Saves a single image size |
+| BBLX | ✓ | ✓ | Native format; keeps every layer, folder, mask, text and guide |
+| PNG, JPEG, WebP, BMP, TIFF, TGA | ✓ | ✓ | Layers are flattened when saving; photos open the right way up and in the right colors |
+| GIF | ✓ | ✓ | Opens and saves animations, with a layer for every frame, or a folder when saving; pixels are either opaque or transparent |
+| ICO | ✓ | ✓ | Saves the sizes you choose, from 16 to 256 px, in one file |
 | DDS | ✓ | ✓ | Saves uncompressed |
+
+PNG, JPEG and WebP keep the photo information (date, camera, place). When you save, you can leave out the place or all
+of it. PNG, JPEG, TIFF and BMP keep the resolution in DPI.
 
 ## Keyboard shortcuts
 
@@ -121,10 +150,15 @@ On another distribution, [build from source](#build-from-source) or use the AppI
 | Selection tools / Magic wand | `S` / `Shift+S` | | Select all / Deselect / Invert | `Ctrl+A` / `Ctrl+D` / `Ctrl+I` |
 | Move pixels / Move selection | `M` / `Shift+M` | | Fill / Erase selection | `Backspace` / `Delete` |
 | Zoom / Pan | `Z` / `H` | | Add / Duplicate layer | `Ctrl+Shift+N` / `Ctrl+Shift+D` |
-| Brush size down / up | `[` / `]` | | Resize image | `Ctrl+R` |
-| Swap / Reset colors | `X` / `D` | | Repeat last effect | `Ctrl+F` |
+| Brush size down / up | `[` / `]` | | Layer via copy / Merge down | `Ctrl+J` / `Ctrl+M` |
+| Swap / Reset colors | `X` / `D` | | Layer above / below | `Page Up` / `Page Down` |
+| Pick a color while painting | `Alt`+click | | Folder from layers / Ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
+| Clip to the layer below | `Ctrl+Alt+G` | | Resize image | `Ctrl+R` |
+| Pan with any tool | `Space`+drag | | Find a command or effect | `Ctrl+E` |
+| Nudge by 1 px / 10 px | arrows / `Shift`+arrows | | Repeat last effect | `Ctrl+F` |
+| Distort / Perspective (Move pixels) | `Ctrl` / `Ctrl+Shift`+drag a corner | | Skew (Move pixels) | `Ctrl`+drag an edge |
 
-`S` and `O` cycle through the tools that share the key.
+`S` and `O` cycle through the tools that share the key. Press `F1` in the app for the full list.
 
 ## Build from source
 
@@ -166,6 +200,7 @@ dotnet test BitBrushLX.slnx              # run the tests
 
 Bug reports and ideas are welcome in the [issue tracker](https://github.com/ClaudiuJitea/BitBrushLX/issues).
 For a bug, include your distribution, the BitBrushLX version from the About dialog and the steps to reproduce it.
+If the app showed an error, **Help > Error Log** has the details. The log stays on your computer.
 Before opening a pull request, run `dotnet test BitBrushLX.slnx`.
 
 ## License and credits

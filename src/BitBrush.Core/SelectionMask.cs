@@ -84,6 +84,179 @@ public sealed class SelectionMask
         return new SelectionMask(Width, Height, result);
     }
 
+    /// <summary>Extend the selection outwards by <paramref name="pixels"/> with rounded corners.</summary>
+    public SelectionMask Grow(double pixels)
+    {
+        if (pixels <= 0 || IsEmpty) return Clone();
+        var area = GetBounds().Inflate((int)Math.Ceiling(pixels) + 1).Clamp(Width, Height);
+        var distance = Distance(area, toSelected: true);
+        var result = (byte[])_coverage.Clone();
+        Parallel.For(area.Y, area.Bottom, y =>
+        {
+            for (int x = area.X; x < area.Right; x++)
+            {
+                // Between pixel centers: the neighbor of a selected pixel is 1 away and belongs to a growth of 1.
+                double d = Math.Sqrt(distance[(y - area.Y) * area.Width + x - area.X]);
+                int cov = (int)Math.Round(Math.Clamp(pixels + 1 - d, 0, 1) * 255);
+                int i = y * Width + x;
+                if (cov > result[i]) result[i] = (byte)cov;
+            }
+        });
+        return new SelectionMask(Width, Height, result);
+    }
+
+    /// <summary>Pull the selection's edge inwards by <paramref name="pixels"/>; the image border does not count as an edge.</summary>
+    public SelectionMask Shrink(double pixels)
+    {
+        if (pixels <= 0 || IsEmpty) return Clone();
+        var area = GetBounds().Inflate(1).Clamp(Width, Height);
+        var distance = Distance(area, toSelected: false);
+        var result = (byte[])_coverage.Clone();
+        Parallel.For(area.Y, area.Bottom, y =>
+        {
+            for (int x = area.X; x < area.Right; x++)
+            {
+                double d = Math.Sqrt(distance[(y - area.Y) * area.Width + x - area.X]);
+                int cov = (int)Math.Round(Math.Clamp(d - pixels, 0, 1) * 255);
+                int i = y * Width + x;
+                if (cov < result[i]) result[i] = (byte)cov;
+            }
+        });
+        return new SelectionMask(Width, Height, result);
+    }
+
+    /// <summary>A band of the given width centred on the selection's edge.</summary>
+    public SelectionMask Border(double width)
+    {
+        double half = Math.Max(0.5, width / 2);
+        return Grow(half).Combine(Shrink(half), SelectionCombineMode.Exclude);
+    }
+
+    /// <summary>
+    /// Soften the edge over about <paramref name="radius"/> pixels (three box blurs, close to a Gaussian). Pixels past
+    /// the image border repeat the border, so a selection that touches it stays solid there.
+    /// </summary>
+    public SelectionMask Feather(double radius)
+    {
+        if (radius <= 0 || IsEmpty) return Clone();
+        int r = Math.Max(1, (int)Math.Round(radius / 2));
+        var area = GetBounds().Inflate(r * 3 + 1).Clamp(Width, Height);
+        int w = area.Width, h = area.Height;
+        var a = new float[w * h];
+        var b = new float[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) a[y * w + x] = _coverage[(area.Y + y) * Width + area.X + x];
+        for (int pass = 0; pass < 3; pass++)
+        {
+            Parallel.For(0, h, y => BoxBlurLine(a, b, y * w, 1, w, r));
+            Parallel.For(0, w, x => BoxBlurLine(b, a, x, w, h, r));
+        }
+        var result = new byte[_coverage.Length];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) result[(area.Y + y) * Width + area.X + x] = (byte)Math.Clamp((int)MathF.Round(a[y * w + x]), 0, 255);
+        return new SelectionMask(Width, Height, result);
+    }
+
+    private static void BoxBlurLine(float[] src, float[] dst, int start, int stride, int count, int r)
+    {
+        double sum = 0;
+        for (int k = -r; k <= r; k++) sum += src[start + Math.Clamp(k, 0, count - 1) * stride];
+        double scale = 1.0 / (2 * r + 1);
+        for (int i = 0; i < count; i++)
+        {
+            dst[start + i * stride] = (float)(sum * scale);
+            sum += src[start + Math.Min(i + r + 1, count - 1) * stride] - src[start + Math.Max(i - r, 0) * stride];
+        }
+    }
+
+    /// <summary>Squared distance from every pixel of <paramref name="area"/> to its nearest selected or unselected one (exact, linear time).</summary>
+    private double[] Distance(RectI area, bool toSelected)
+    {
+        const double Far = 1e12;
+        int w = area.Width, h = area.Height;
+        var grid = new double[w * h];
+        Parallel.For(0, h, y =>
+        {
+            for (int x = 0; x < w; x++) grid[y * w + x] = _coverage[(area.Y + y) * Width + area.X + x] >= 128 == toSelected ? 0 : Far;
+        });
+        Parallel.For(0, w, () => new LineBuffers(Math.Max(w, h)), (x, _, buffers) => { DistanceLine(grid, x, w, h, buffers); return buffers; }, _ => { });
+        Parallel.For(0, h, () => new LineBuffers(Math.Max(w, h)), (y, _, buffers) => { DistanceLine(grid, y * w, 1, w, buffers); return buffers; }, _ => { });
+        return grid;
+    }
+
+    private sealed class LineBuffers(int size)
+    {
+        public readonly double[] F = new double[size];
+        public readonly int[] V = new int[size];
+        public readonly double[] Z = new double[size + 1];
+    }
+
+    // One pass of the Felzenszwalb-Huttenlocher distance transform: the lower envelope of parabolas along a line.
+    private static void DistanceLine(double[] grid, int start, int stride, int n, LineBuffers buffers)
+    {
+        var (f, v, z) = (buffers.F, buffers.V, buffers.Z);
+        for (int i = 0; i < n; i++) f[i] = grid[start + i * stride];
+        int k = 0;
+        v[0] = 0;
+        z[0] = double.NegativeInfinity;
+        z[1] = double.PositiveInfinity;
+        for (int q = 1; q < n; q++)
+        {
+            double s;
+            while (true)
+            {
+                int p = v[k];
+                s = (f[q] + (double)q * q - (f[p] + (double)p * p)) / (2.0 * (q - p));
+                if (s > z[k]) break;
+                k--;
+            }
+            v[++k] = q;
+            z[k] = s;
+            z[k + 1] = double.PositiveInfinity;
+        }
+        k = 0;
+        for (int q = 0; q < n; q++)
+        {
+            while (z[k + 1] < q) k++;
+            grid[start + q * stride] = (double)(q - v[k]) * (q - v[k]) + f[v[k]];
+        }
+    }
+
+    /// <summary>The mask mirrored like the image under Flip Horizontal, Flip Vertical or (both) Rotate 180°.</summary>
+    public SelectionMask Mirror(bool horizontal, bool vertical)
+    {
+        var result = new byte[_coverage.Length];
+        for (int y = 0; y < Height; y++)
+        {
+            var row = result.AsSpan((vertical ? Height - 1 - y : y) * Width, Width);
+            _coverage.AsSpan(y * Width, Width).CopyTo(row);
+            if (horizontal) row.Reverse();
+        }
+        return new SelectionMask(Width, Height, result);
+    }
+
+    /// <summary>The mask turned by 90° together with the image.</summary>
+    public SelectionMask Rotate90(bool clockwise)
+    {
+        var result = new byte[_coverage.Length];
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                int nx = clockwise ? Height - 1 - y : y, ny = clockwise ? x : Width - 1 - x;
+                result[ny * Height + nx] = _coverage[y * Width + x];
+            }
+        return new SelectionMask(Height, Width, result);
+    }
+
+    /// <summary>Select the visible pixels of a layer, partially where they are translucent.</summary>
+    public static SelectionMask FromAlpha(Surface surface)
+    {
+        var result = new byte[surface.PixelCount];
+        var pixels = surface.Pixels;
+        for (int i = 0; i < result.Length; i++) result[i] = pixels[i].A;
+        return new SelectionMask(surface.Width, surface.Height, result);
+    }
+
     public SelectionMask Combine(SelectionMask other, SelectionCombineMode mode)
     {
         if (other.Width != Width || other.Height != Height) throw new ArgumentException("Selection size mismatch.");

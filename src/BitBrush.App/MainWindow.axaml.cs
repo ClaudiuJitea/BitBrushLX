@@ -25,14 +25,14 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _thumbnailTimer;
     private readonly DispatcherTimer _autosaveTimer;
     private DocumentVm? _active;
-    private PluginLoadResult _plugins = new();
+    private PluginManager _plugins = null!;
     private bool _updatingZoom;
     private DateTime _lastAutosave = DateTime.UtcNow;
     private bool _autosaveRunning;
     private int _untitledCounter = 1;
     private double _lastImageX;
     private double _lastImageY;
-    private bool _editedDuringToolEnd;
+    private bool _quickPick;
 
     public MainWindow()
     {
@@ -44,13 +44,14 @@ public sealed partial class MainWindow : Window
         _autosaveTimer.Tick += (_, _) => RunAutosaveIfDue();
 
         ApplySettingsToUi();
-        LoadToolDefaults();
+        ToolOptionsStore.Load(_options, App.Settings.ToolDefaults);
         BuildToolButtons();
         BuildDynamicMenus();
         WireCanvas();
         InitializePalette();
         InitializeInspectorLayout();
         InitializeOptionsOverflow();
+        InitializeGuides();
         EnableWheelHorizontalScroll(TabStripContent, TabStripScroller);
         EnableEdgeFade(TabStripScroller);
         LoadPlugins();
@@ -58,7 +59,8 @@ public sealed partial class MainWindow : Window
 
         // The image open at startup follows Settings > New image, like File > New.
         var defaults = App.Settings;
-        CreateDocument(Math.Clamp(defaults.NewImageWidth, 1, 100000), Math.Clamp(defaults.NewImageHeight, 1, 100000),
+        InitializeLayerPanel();
+        _startImage = CreateDocument(Math.Clamp(defaults.NewImageWidth, 1, 100000), Math.Clamp(defaults.NewImageHeight, 1, 100000),
             BackgroundFill(SettingsMapper.BackgroundIndex(defaults.NewImageBackground)), Math.Clamp(defaults.NewImageDpi, 1, 1200),
             SettingsMapper.ParseUnit(defaults.Units), "Untitled 1");
         ActivateTool("paintbrush");
@@ -69,6 +71,11 @@ public sealed partial class MainWindow : Window
         // Ctrl+Tab is consumed by focus navigation before a bubbling handler sees it, so catch it on the way down.
         AddHandler(KeyDownEvent, (s, e) =>
         {
+            if (_busy)
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key != Key.Tab || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) PreviousImage_Click(s, e); else NextImage_Click(s, e);
             e.Handled = true;
@@ -81,6 +88,8 @@ public sealed partial class MainWindow : Window
             // Tell the desktop shell the launch is complete (busy cursor off, dock icon on) — see StartupNotification.
             if (TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle) StartupNotification.Complete(handle.Handle);
         };
+        // Shortcuts work right away, without a click into the image first.
+        Opened += (_, _) => Canvas.Focus();
         Opened += async (_, _) => await CheckRecoveryAsync();
         Opened += (_, _) => ScheduleAutomaticUpdateCheck();
         Closed += (_, _) => _updateCts.Cancel();
@@ -109,12 +118,15 @@ public sealed partial class MainWindow : Window
         SwapColorsButton.Content = ToolIcons.CreateActionIcon("swap", 13);
         ResetColorsButton.Content = ToolIcons.CreateActionIcon("reset", 13);
         AddLayerBtn.Content = ToolIcons.CreateActionIcon("add", 13);
+        AddFolderBtn.Content = ToolIcons.CreateActionIcon("folder", 13);
         DuplicateLayerBtn.Content = ToolIcons.CreateActionIcon("duplicate", 13);
         DeleteLayerBtn.Content = ToolIcons.CreateActionIcon("delete", 13);
         MergeLayerBtn.Content = ToolIcons.CreateActionIcon("merge-down", 13);
         MoveLayerUpBtn.Content = ToolIcons.CreateActionIcon("move-up", 13);
         MoveLayerDownBtn.Content = ToolIcons.CreateActionIcon("move-down", 13);
         LayerPropsBtn.Content = ToolIcons.CreateActionIcon("properties", 13);
+        MaskLayerBtn.Content = ToolIcons.CreateActionIcon("mask", 13);
+        LockTransparencyBtn.Content = ToolIcons.CreateActionIcon("lock", 13);
         ZoomOutBtn.Content = ToolIcons.CreateActionIcon("zoom-out", 12);
         ZoomInBtn.Content = ToolIcons.CreateActionIcon("zoom-in", 12);
         ZoomFitBtn.Content = ToolIcons.CreateActionIcon("zoom-fit", 12);
@@ -126,6 +138,7 @@ public sealed partial class MainWindow : Window
         Canvas.ShowPixelGrid = s.ShowPixelGrid;
         PixelGridMenu.IsChecked = s.ShowPixelGrid;
         RulersMenu.IsChecked = s.ShowRulers;
+        HRuler.ShowGuides = VRuler.ShowGuides = s.ShowGuides;
         RulerCornerHost.IsVisible = s.ShowRulers;
         HRulerHost.IsVisible = s.ShowRulers;
         VRulerHost.IsVisible = s.ShowRulers;
@@ -133,49 +146,6 @@ public sealed partial class MainWindow : Window
         Canvas.AnchorTopLeft = SettingsMapper.IsTopLeft(s.CanvasPosition);
         _options.Antialiasing = true;
         UpdateRulers();
-    }
-
-    private void LoadToolDefaults()
-    {
-        var d = App.Settings.ToolDefaults;
-        if (d.TryGetValue("BrushWidth", out var v) && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var width)) _options.BrushWidth = width;
-        if (d.TryGetValue("BrushHardness", out v) && int.TryParse(v, out var hardness)) _options.BrushHardness = Math.Clamp(hardness, 0, 100);
-        if (d.TryGetValue("PencilSize", out v) && int.TryParse(v, out var pencilSize)) _options.PencilSize = Math.Clamp(pencilSize, 1, PencilTool.MaxSize);
-        if (d.TryGetValue("PencilTip", out v) && Enum.TryParse<PencilTip>(v, out var pencilTip) && Enum.IsDefined(pencilTip)) _options.PencilTip = pencilTip;
-        if (d.TryGetValue("PencilPixelPerfect", out v) && bool.TryParse(v, out var pixelPerfect)) _options.PencilPixelPerfect = pixelPerfect;
-        if (d.TryGetValue("PencilAutoErase", out v) && bool.TryParse(v, out var autoErase)) _options.PencilAutoErase = autoErase;
-        if (d.TryGetValue("Opacity", out v) && byte.TryParse(v, out var opacity)) _options.Opacity = opacity;
-        if (d.TryGetValue("Antialiasing", out v) && bool.TryParse(v, out var aa)) _options.Antialiasing = aa;
-        if (d.TryGetValue("BlendMode", out v) && Enum.TryParse<LayerBlendMode>(v, out var blend)) _options.BlendMode = blend;
-        if (d.TryGetValue("Tolerance", out v) && int.TryParse(v, out var tolerance)) _options.Tolerance = Math.Clamp(tolerance, 0, 100);
-        if (d.TryGetValue("FloodMode", out v) && Enum.TryParse<FloodMode>(v, out var flood)) _options.FloodMode = flood;
-        if (d.TryGetValue("RecolorSampling", out v) && Enum.TryParse<RecolorToolSamplingMode>(v, out var recolorSampling)) _options.RecolorSampling = recolorSampling;
-        if (d.TryGetValue("GradientType", out v) && Enum.TryParse<GradientType>(v, out var gradient)) _options.GradientType = gradient;
-        if (d.TryGetValue("GradientRepeat", out v) && Enum.TryParse<GradientRepeatType>(v, out var repeat)) _options.GradientRepeat = repeat;
-        if (d.TryGetValue("ShapeKind", out v)) _options.ShapeKind = v;
-        if (d.TryGetValue("ShapeDrawType", out v) && Enum.TryParse<ShapeDrawType>(v, out var draw)) _options.ShapeDrawType = draw;
-    }
-
-    private void SaveToolDefaults()
-    {
-        var d = App.Settings.ToolDefaults;
-        var ci = System.Globalization.CultureInfo.InvariantCulture;
-        d["BrushWidth"] = _options.BrushWidth.ToString(ci);
-        d["BrushHardness"] = _options.BrushHardness.ToString(ci);
-        d["PencilSize"] = _options.PencilSize.ToString(ci);
-        d["PencilTip"] = _options.PencilTip.ToString();
-        d["PencilPixelPerfect"] = _options.PencilPixelPerfect.ToString();
-        d["PencilAutoErase"] = _options.PencilAutoErase.ToString();
-        d["Opacity"] = _options.Opacity.ToString(ci);
-        d["Antialiasing"] = _options.Antialiasing.ToString();
-        d["BlendMode"] = _options.BlendMode.ToString();
-        d["Tolerance"] = _options.Tolerance.ToString(ci);
-        d["FloodMode"] = _options.FloodMode.ToString();
-        d["RecolorSampling"] = _options.RecolorSampling.ToString();
-        d["GradientType"] = _options.GradientType.ToString();
-        d["GradientRepeat"] = _options.GradientRepeat.ToString();
-        d["ShapeKind"] = _options.ShapeKind;
-        d["ShapeDrawType"] = _options.ShapeDrawType.ToString();
     }
 
     private void RestoreWindowPlacement()
@@ -198,7 +168,12 @@ public sealed partial class MainWindow : Window
         Canvas.ToolPointerDown += input =>
         {
             if (_active?.ActiveTool is not { } tool) return;
+            // Alt+click with a paint tool picks a color without leaving the tool.
+            _quickPick = input.Alt && !tool.IsActive && (tool is PaintBrushTool or PencilTool or PaintBucketTool or RecolorTool);
+            if (_quickPick) { ColorPickerTool.Pick(_active.Context, input, final: false); return; }
             Canvas.Overlay.Clear();
+            if (_refused = NeedsLayer(tool) && RefuseFolder()) return;
+            if (WarningFor(tool, _active.Document) is { } warning) StatusMessage.Text = warning;
             tool.Begin(_active.Context, input);
             if (tool is TextTool) Canvas.ResetCaretBlink();
             tool.DrawOverlay(Canvas.Overlay);
@@ -206,6 +181,7 @@ public sealed partial class MainWindow : Window
         };
         Canvas.ToolPointerMove += input =>
         {
+            if (_quickPick && _active is not null) { ColorPickerTool.Pick(_active.Context, input, final: false); return; }
             if (_active?.ActiveTool is not { IsActive: true } tool) return;
             if (tool.CoalescesMoves)
             {
@@ -225,13 +201,16 @@ public sealed partial class MainWindow : Window
         {
             FlushPendingMove();
             if (_active?.ActiveTool is not { } tool) return;
-            _editedDuringToolEnd = false;
+            if (_refused) { _refused = false; return; }
+            if (_quickPick) { _quickPick = false; ColorPickerTool.Pick(_active.Context, input, final: true); return; }
             tool.End(_active.Context, input);
+            Canvas.Snap = null;
             Canvas.Overlay.Clear();
             if (tool.IsActive || tool is CloneStampTool) tool.DrawOverlay(Canvas.Overlay);
             Canvas.InvalidateVisual();
             UpdateBrushHoverOverlay(input.X, input.Y);
-            if (!_editedDuringToolEnd && tool is not TextTool && tool is not LineCurveTool && tool is not ShapesTool) OnDocumentEdited(_active);
+            // Edits report themselves (ToolContext.Changed) and selections through the history; zooming, panning and
+            // picking a color change nothing, so they must not mark the image as modified.
             UpdateStatus();
         };
         Canvas.ImagePointerMoved += (x, y) =>
@@ -250,14 +229,7 @@ public sealed partial class MainWindow : Window
             if (_active is null) return;
             var doc = _active.Document;
             if (w == doc.Width && h == doc.Height) return;
-            if (_active.ActiveTool is { IsActive: true } activeTool)
-            {
-                if (activeTool is TextTool tt) tt.Commit(_active.Context);
-                else if (activeTool is LineCurveTool lc) lc.Commit(_active.Context);
-                else if (activeTool is ShapesTool st) st.Commit(_active.Context);
-                else if (activeTool is IPendingCommitTool pending) pending.Commit(_active.Context);
-                else activeTool.Cancel(_active.Context);
-            }
+            FinishTool(_active);
             var before = DocumentState.Capture(doc);
             doc.ResizeCanvas(w, h, 0, 0, _secondary);
             PushDocumentStateChange(HistoryNames.CanvasSize, before, _active);
@@ -271,6 +243,15 @@ public sealed partial class MainWindow : Window
         };
         HRuler.Canvas = Canvas;
         VRuler.Canvas = Canvas;
+    }
+
+    /// <summary>Commit what a tool is still holding open (shape, text, gradient, floating pixels) or drop an unfinished drag.</summary>
+    private void FinishTool(DocumentVm vm)
+    {
+        FlushPendingMove();
+        if (vm.ActiveTool is not { IsActive: true } tool) return;
+        if (tool is IPendingCommitTool pending) pending.Commit(vm.Context);
+        else tool.Cancel(vm.Context);
     }
 
     private PointerInput? _pendingMove;
@@ -288,6 +269,7 @@ public sealed partial class MainWindow : Window
     private void ProcessToolMove(ITool tool, PointerInput input)
     {
         if (_active is null) return;
+        Canvas.Snap = null;
         tool.Move(_active.Context, input);
         Canvas.Overlay.Clear();
         tool.DrawOverlay(Canvas.Overlay);
@@ -385,35 +367,7 @@ public sealed partial class MainWindow : Window
             RecentMenu.Items.Add(clear);
         }
 
-        BuildAdjustmentsMenu();
-
-        EffectsMenu.Items.Clear();
-        if (_lastEffect is not null && _lastConfig is not null)
-        {
-            var repeat = new MenuItem
-            {
-                Header = $"Repeat {_lastEffect.Name}",
-                InputGesture = new KeyGesture(Key.F, KeyModifiers.Control),
-            };
-            repeat.Click += async (_, _) => await RepeatLastEffectAsync();
-            EffectsMenu.Items.Add(repeat);
-            EffectsMenu.Items.Add(new Separator());
-        }
-        var categoryOrder = new[] { "Artistic", "Blurs", "Color", "Distort", "Tools", "Noise", "Object", "Photo", "Render", "Stylize", "Text", "Effects" };
-        foreach (var category in categoryOrder)
-        {
-            var items = EffectRegistry.Effects.Where(e => string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Name).ToList();
-            if (items.Count == 0) continue;
-            var submenu = new MenuItem { Header = category };
-            foreach (var effect in items) submenu.Items.Add(EffectMenuItem(effect));
-            EffectsMenu.Items.Add(submenu);
-        }
-        foreach (var category in EffectRegistry.Effects.Select(e => e.Category).Distinct().Except(categoryOrder))
-        {
-            var submenu = new MenuItem { Header = category };
-            foreach (var effect in EffectRegistry.Effects.Where(e => e.Category == category).OrderBy(e => e.Name)) submenu.Items.Add(EffectMenuItem(effect));
-            EffectsMenu.Items.Add(submenu);
-        }
+        BuildEffectMenus();
 
         UnitsMenu.Items.Clear();
         var currentUnit = SettingsMapper.ParseUnit(App.Settings.Units);
@@ -425,115 +379,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Adjustments menu layout: sections divided by separators, in this order. An entry with a submenu
-    /// title collects its adjustments under that submenu. Adjustments not listed here (third-party
-    /// plugins) go to a final section, by name.
-    /// </summary>
-    private static readonly (string? Submenu, string[] Names)[][] AdjustmentLayout =
-    {
-        // Tone
-        new (string?, string[])[]
-        {
-            (null, new[] { "Auto-Level", "Brightness / Contrast", "Exposure", "Levels", "Curves", "Curves+", "Highlights / Shadows", "Combined Adjustments" }),
-        },
-        // Color
-        new (string?, string[])[]
-        {
-            (null, new[] { "Hue / Saturation", "Hue / Saturation+", "Color Balance", "Color Balance+", "Temperature / Tint", "Color Match", "Color Accent", "Gradient Mapping" }),
-        },
-        // Black and white, monochrome, duotone
-        new (string?, string[])[]
-        {
-            (null, new[] { "Black and White", "Black and White+", "Sepia" }),
-            ("Monochrome", new[] { "Grayscale on Colored Paper", "Monochrome Ink on Paper", "Monochrome Recolor", "Cyanotype" }),
-            ("Duotone", new[] { "Duotone Light", "Duotone Ink on Paper", "Duotone Recolor" }),
-        },
-        // Invert, posterize, transparency, repair
-        new (string?, string[])[]
-        {
-            (null, new[] { "Invert Colors", "Invert Alpha", "Posterize", "Transparency", "Black and Alpha+", "Make Color Transparent", "Red Eye Removal" }),
-        },
-    };
-
-    private void BuildAdjustmentsMenu()
-    {
-        AdjustmentsMenu.Items.Clear();
-        var byName = new Dictionary<string, BitBrush.Imaging.IEffect>(StringComparer.OrdinalIgnoreCase);
-        foreach (var effect in EffectRegistry.Adjustments) byName.TryAdd(effect.Name, effect);
-        var placed = new HashSet<BitBrush.Imaging.IEffect>();
-
-        void AddSection(List<Control> items)
-        {
-            if (items.Count == 0) return;
-            if (AdjustmentsMenu.Items.Count > 0) AdjustmentsMenu.Items.Add(new Separator());
-            foreach (var item in items) AdjustmentsMenu.Items.Add(item);
-        }
-
-        foreach (var section in AdjustmentLayout)
-        {
-            var items = new List<Control>();
-            foreach (var (submenuTitle, names) in section)
-            {
-                var entries = new List<MenuItem>();
-                foreach (var name in names)
-                {
-                    if (!byName.TryGetValue(name, out var effect)) continue;
-                    entries.Add(EffectMenuItem(effect));
-                    placed.Add(effect);
-                }
-                if (entries.Count == 0) continue;
-                if (submenuTitle is null) { items.AddRange(entries); continue; }
-                var submenu = new MenuItem { Header = submenuTitle };
-                foreach (var entry in entries) submenu.Items.Add(entry);
-                items.Add(submenu);
-            }
-            AddSection(items);
-        }
-
-        AddSection(EffectRegistry.Adjustments.Where(e => !placed.Contains(e)).OrderBy(e => e.Name)
-            .Select(e => (Control)EffectMenuItem(e)).ToList());
-    }
-
-    private MenuItem EffectMenuItem(BitBrush.Imaging.IEffect effect)
-    {
-        var item = new MenuItem { Header = effect.Name + "..." };
-        if (!string.IsNullOrWhiteSpace(effect.Description)) ToolTip.SetTip(item, effect.Description);
-        item.Click += async (_, _) => await ShowEffectAsync(effect);
-        return item;
-    }
-
     private void LoadPlugins()
     {
         var loader = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<PluginLoader>(App.Services);
-        _plugins = loader.LoadFromDirectories(new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, "Effects"),
-            Path.Combine(AppContext.BaseDirectory, "FileTypes"),
-            App.SettingsService.PluginEffectDirectory,
-            App.SettingsService.PluginFileTypeDirectory,
-        });
-        // Bundled plugins load before per-user ones. An older build of the same plugin left in the
-        // per-user folder can carry different ids; skip an effect whose name and kind a plugin already
-        // registered, so menus do not list it twice.
-        var pluginEffectNames = new HashSet<(string Name, bool IsAdjustment)>();
-        foreach (var plugin in _plugins.Plugins)
-        {
-            if (plugin is IEffectPlugin effectPlugin)
-            {
-                foreach (var effect in effectPlugin.CreateEffects())
-                {
-                    if (!pluginEffectNames.Add((effect.Name.ToLowerInvariant(), effect.IsAdjustment))) continue;
-                    try { EffectRegistry.Register(effect); } catch (InvalidOperationException) { }
-                }
-            }
-            if (plugin is IFileTypePlugin fileTypePlugin)
-            {
-                foreach (var fileType in fileTypePlugin.CreateFileTypes()) FileTypeRegistry.Register(fileType);
-            }
-        }
-        if (_plugins.Plugins.Count > 0) BuildDynamicMenus();
-        if (_plugins.Errors.Count > 0) StatusMessage.Text = $"{_plugins.Errors.Count} plugin(s) failed to load — see Help > Plugins.";
+        _plugins = new PluginManager(loader, App.SettingsService, App.Settings);
+        _plugins.Changed += BuildDynamicMenus;
+        _plugins.Load();
+        if (_plugins.Errors.Count > 0) StatusMessage.Text = $"{_plugins.Errors.Count} plugin(s) failed to load: see Help > Plugins.";
     }
 
     private DocumentVm CreateDocument(int width, int height, ColorBgra fill, double dpi, MeasurementUnit unit, string name, string? filePath = null)
@@ -547,7 +399,7 @@ public sealed partial class MainWindow : Window
 
     private DocumentVm AttachDocument(Document document)
     {
-        var history = new HistoryStack(256L * 1024 * 1024, Path.Combine(App.SettingsService.CacheDirectory, "history", Guid.NewGuid().ToString("N")));
+        var history = new HistoryStack(256L * 1024 * 1024, Path.Combine(App.SettingsService.HistoryDirectory, Guid.NewGuid().ToString("N")));
         var vm = new DocumentVm(document, history, _options)
         {
             ViewZoom = 1,
@@ -560,12 +412,16 @@ public sealed partial class MainWindow : Window
             Invalidate = rect => { if (_active == vm) Canvas.Recompose(rect); },
             Changed = rect => OnDocumentEdited(vm, rect),
             ReportStatus = text => StatusMessage.Text = text,
+            ColorPicked = OnColorPicked,
             RequestZoom = (x, y, direction) =>
             {
                 if (_active != vm) return;
                 var (sx, sy) = Canvas.ImageToScreen(x, y);
                 Canvas.ZoomAt(sx, sy, direction > 0 ? 1.25 : 0.8);
             },
+            LayersChanged = () => RefreshAfterStructuralChange(vm),
+            SnapLines = () => _active == vm ? CurrentSnapLines(vm) : null,
+            FindBrushTip = _tips.Find,
             TextRasterizer = TextRenderer.Render,
             TextMeasurer = TextRenderer.Measure,
         };
@@ -580,11 +436,14 @@ public sealed partial class MainWindow : Window
             }
             if (!rect.IsEmpty) ScheduleThumbnails();
         };
+        if (document.IsDirty) history.ForgetSaved();
         history.Changed += () =>
         {
-            if (_active == vm) vm.RefreshHistory();
+            SyncSavedState(vm);
+            if (_active == vm) { vm.RefreshHistory(); UpdateTitle(); }
             UpdateTab(vm);
         };
+        vm.HistoryRefreshed += refreshed => { if (refreshed == _active) RefreshHistorySelection(); };
         vm.RefreshLayers(thumbnails: true);
         vm.RefreshHistory();
         _documents.Add(vm);
@@ -593,6 +452,20 @@ public sealed partial class MainWindow : Window
         AddTabButton(tab);
         SetActiveDocument(vm);
         return vm;
+    }
+
+    /// <summary>The image counts as modified exactly while its history has moved away from the last saved step.</summary>
+    private static void SyncSavedState(DocumentVm vm)
+    {
+        if (vm.History.IsAtSavedState) vm.Document.MarkSaved();
+        else vm.Document.Touch();
+    }
+
+    /// <summary>The image, exactly as it is now, is on disk.</summary>
+    private static void MarkDocumentSaved(DocumentVm vm)
+    {
+        vm.History.MarkSaved();
+        vm.Document.MarkSaved();
     }
 
     private void AddTabButton(DocumentTabVm tab)
@@ -640,10 +513,47 @@ public sealed partial class MainWindow : Window
             Tag = tab,
         };
         button.Click += (_, _) => SetActiveDocument(tab.Document);
+        button.PointerReleased += async (_, e) =>
+        {
+            if (e.InitialPressMouseButton != MouseButton.Middle) return;
+            e.Handled = true;
+            await CloseDocumentAsync(tab.Document);
+        };
         var menu = new ContextMenu();
-        var close = new MenuItem { Header = "Close" };
-        close.Click += async (_, _) => await CloseDocumentAsync(tab.Document);
-        menu.Items.Add(close);
+        MenuItem Add(string header, Func<Task> action)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += async (_, _) => await action();
+            menu.Items.Add(item);
+            return item;
+        }
+        Add("Save", () => SaveDocumentAsync(tab.Document, saveAs: false));
+        Add("Save As...", () => SaveDocumentAsync(tab.Document, saveAs: true));
+        menu.Items.Add(new Separator());
+        Add("Close", () => CloseDocumentAsync(tab.Document));
+        var closeOthers = Add("Close Others", async () =>
+        {
+            foreach (var other in _documents.Where(d => d != tab.Document).ToList())
+            {
+                if (!await CloseDocumentAsync(other)) return;
+            }
+        });
+        Add("Close All", CloseAllAsync);
+        menu.Items.Add(new Separator());
+        var copyPath = Add("Copy File Path", async () =>
+        {
+            if (Clipboard is { } clipboard && tab.Document.Document.FilePath is { } path) await ClipboardService.SetTextAsync(clipboard, path);
+        });
+        var openFolder = Add("Open Containing Folder", () =>
+        {
+            if (Path.GetDirectoryName(tab.Document.Document.FilePath) is { Length: > 0 } folder) OpenExternally(folder);
+            return Task.CompletedTask;
+        });
+        menu.Opening += (_, _) =>
+        {
+            closeOthers.IsEnabled = _documents.Count > 1;
+            copyPath.IsEnabled = openFolder.IsEnabled = !string.IsNullOrEmpty(tab.Document.Document.FilePath);
+        };
         button.ContextMenu = menu;
         TabStrip.Children.Add(button);
     }
@@ -664,7 +574,7 @@ public sealed partial class MainWindow : Window
                     if (row.Children[1] is TextBlock title)
                     {
                         title.Text = vm.Document.Name;
-                        ToolTip.SetTip(title, vm.Document.Name);
+                        ToolTip.SetTip(title, vm.Document.FilePath ?? vm.Document.Name);
                     }
                 }
                 SetClass(b, "active", vm == _active);
@@ -684,15 +594,7 @@ public sealed partial class MainWindow : Window
             _active.ViewOffsetX = Canvas.OffsetX;
             _active.ViewOffsetY = Canvas.OffsetY;
             _active.ViewInitialized = true;
-            if (_active.ActiveTool is { IsActive: true } previous)
-            {
-                if (previous is TextTool textTool) textTool.Commit(_active.Context);
-                else if (previous is LineCurveTool lineTool) lineTool.Commit(_active.Context);
-                else if (previous is ShapesTool shapesTool) shapesTool.Commit(_active.Context);
-                else if (previous is IPendingCommitTool pending) pending.Commit(_active.Context);
-                else if (previous is IPendingCommitTool pendingTool) pendingTool.Commit(_active.Context);
-            else previous.Cancel(_active.Context);
-            }
+            FinishTool(_active);
         }
         _active = vm;
         if (vm.ActiveTool is null)
@@ -720,11 +622,14 @@ public sealed partial class MainWindow : Window
         {
             Canvas.RestoreView(vm.ViewZoom, vm.ViewOffsetX, vm.ViewOffsetY);
         }
+        vm.SetLayerVisible = (item, visible) => ChangeLayer(vm, item, "Visibility", LayerValues.Of(item) with { Visible = visible });
         vm.Context.ViewZoom = Canvas.Zoom;
         Canvas.Tool = vm.ActiveTool;
+        Canvas.UpdateCursor();
+        EmptyState.IsVisible = false;
         LayerList.ItemsSource = vm.Layers;
         HistoryList.ItemsSource = vm.HistoryItems;
-        LayerList.SelectedIndex = Math.Clamp(vm.Document.LayerCount - 1 - vm.Document.ActiveLayerIndex, 0, vm.Layers.Count - 1);
+        SelectActiveRow();
         vm.RefreshHistory();
         UpdateTab(vm);
         UpdateTitle();
@@ -785,7 +690,6 @@ public sealed partial class MainWindow : Window
 
     private void OnDocumentEdited(DocumentVm vm, RectI? rect = null)
     {
-        _editedDuringToolEnd = true;
         if (rect is { IsEmpty: false }) vm.Document.MarkDirty(rect.Value);
         else vm.Document.Touch();
         vm.RefreshLayerDetails();
@@ -818,6 +722,7 @@ public sealed partial class MainWindow : Window
         else { var b = selection.GetBounds(); StatusSelection.Text = $"Selection {b.Width} × {b.Height}"; }
         StatusZoom.Text = $"{Canvas.Zoom * 100:0.#}%";
         LayerCountBadge.Text = doc.LayerCount.ToString();
+        SyncLayerControls();
         bool canUndo = _active.History.CanUndo || _active.ActiveTool is { IsActive: true };
         TopUndoBtn.IsEnabled = HistoryUndoBtn.IsEnabled = canUndo;
         TopRedoBtn.IsEnabled = HistoryRedoBtn.IsEnabled = _active.History.CanRedo;
@@ -829,6 +734,15 @@ public sealed partial class MainWindow : Window
         if (_active is null) return;
         _active.ViewZoom = Canvas.Zoom;
         _active.Context.ViewZoom = Canvas.Zoom;
+        if (_active.ActiveTool is IZoomAwareTool zoomAware)
+        {
+            zoomAware.SetViewZoom(Canvas.Zoom);
+            if (_active.ActiveTool.IsActive)
+            {
+                Canvas.Overlay.Clear();
+                _active.ActiveTool.DrawOverlay(Canvas.Overlay);
+            }
+        }
         _active.ViewOffsetX = Canvas.OffsetX;
         _active.ViewOffsetY = Canvas.OffsetY;
         _active.ViewInitialized = true;
@@ -904,7 +818,7 @@ public sealed partial class MainWindow : Window
             Height = Height,
             Maximized = WindowState == WindowState.Maximized,
         };
-        SaveToolDefaults();
+        ToolOptionsStore.Save(_options, App.Settings.ToolDefaults);
         App.SettingsService.Save(App.Settings);
         foreach (var doc in _documents) doc.Dispose();
         App.SingleInstance?.Dispose();
@@ -914,6 +828,13 @@ public sealed partial class MainWindow : Window
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (_busy)
+        {
+            e.Cancel = true; // An effect or a resize is still being computed.
+            return;
+        }
+        // An unfinished shape, text or move is part of the image: apply it, so that it counts as an unsaved change.
+        if (!_finalized) foreach (var vm in _documents) FinishTool(vm);
         if (_closeConfirmed || !_documents.Any(d => d.Document.IsDirty))
         {
             _closeConfirmed = true;
@@ -933,6 +854,7 @@ public sealed partial class MainWindow : Window
             foreach (var doc in _documents.ToList())
             {
                 if (!doc.Document.IsDirty) continue;
+                if (_active != doc) SetActiveDocument(doc); // show which image the question is about
                 var dlg = new UnsavedChangesDialog(doc.Document.Name);
                 await dlg.ShowDialog(this);
                 if (dlg.Choice == UnsavedChoice.Cancel) return;
@@ -971,6 +893,10 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.Space && !IsTextInputFocused() && !typingOnCanvas)
         {
             Canvas.SpacePan = true;
+            Canvas.UpdateCursor();
+            // Space would otherwise also press whichever toolbar button was clicked last.
+            Canvas.Focus();
+            e.Handled = true;
             return;
         }
         if (IsTextInputFocused()) return;
@@ -1026,13 +952,24 @@ public sealed partial class MainWindow : Window
                 case Key.R: Resize_Click(sender, e); e.Handled = true; return;
                 case Key.M: MergeLayerDown_Click(sender, e); e.Handled = true; return;
                 case Key.B: ZoomWindow_Click(sender, e); e.Handled = true; return;
-                case Key.D0: ActualSize_Click(sender, e); e.Handled = true; return;
-                case Key.OemPlus: ZoomIn_Click(sender, e); e.Handled = true; return;
-                case Key.OemMinus: ZoomOut_Click(sender, e); e.Handled = true; return;
+                case Key.D0 or Key.NumPad0: ActualSize_Click(sender, e); e.Handled = true; return;
+                case Key.OemPlus or Key.Add: ZoomIn_Click(sender, e); e.Handled = true; return;
+                case Key.OemMinus or Key.Subtract: ZoomOut_Click(sender, e); e.Handled = true; return;
                 case Key.F when shift: Flatten_Click(sender, e); e.Handled = true; return;
+                case Key.J: LayerViaCopy_Click(sender, e); e.Handled = true; return;
+                case Key.G when e.KeyModifiers.HasFlag(KeyModifiers.Alt): ClipLayer_Click(sender, e); e.Handled = true; return;
+                case Key.G when shift: Ungroup_Click(sender, e); e.Handled = true; return;
+                case Key.G: NewFolder_Click(sender, e); e.Handled = true; return;
+                case Key.E: FindCommand_Click(sender, e); e.Handled = true; return;
                 case Key.F: _ = RepeatLastEffectAsync(); e.Handled = true; return;
             }
         }
+        // Alt+letter opens menus and Ctrl+letter that is not a command must not switch tools.
+        if (e.Key is >= Key.A and <= Key.Z && (ctrl || e.KeyModifiers.HasFlag(KeyModifiers.Alt))) return;
+        if (e.Key == Key.F1) { Shortcuts_Click(sender, e); e.Handled = true; return; }
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && NudgeActiveTool(e.Key, shift ? 10 : 1)) { e.Handled = true; return; }
+        if (e.Key == Key.PageUp && !ctrl) { GoToLayerAbove_Click(sender, e); e.Handled = true; return; }
+        if (e.Key == Key.PageDown && !ctrl) { GoToLayerBelow_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F5) { ToggleToolsPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F6) { ToggleHistoryPanel_Click(sender, e); e.Handled = true; return; }
         if (e.Key == Key.F7) { ToggleLayersPanel_Click(sender, e); e.Handled = true; return; }
@@ -1073,6 +1010,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.Space)
         {
             Canvas.SpacePan = false;
+            Canvas.UpdateCursor();
         }
     }
 
@@ -1086,53 +1024,25 @@ public sealed partial class MainWindow : Window
     private bool IsTextInputFocused()
     {
         var focused = FocusManager?.GetFocusedElement();
-        return focused is TextBox or NumericUpDown or ComboBox;
+        return focused is TextBox or NumericUpDown or ComboBox { IsDropDownOpen: true };
     }
 
     private void CommitCurrentTool()
     {
         if (_active?.ActiveTool is not { IsActive: true } tool) return;
-        if (tool is TextTool textTool)
-        {
-            textTool.Commit(_active.Context);
-            Canvas.Overlay.Clear();
-            Canvas.InvalidateVisual();
-            OnDocumentEdited(_active);
-            Canvas.Focus();
-            return;
-        }
-        if (tool is LineCurveTool lineTool)
-        {
-            lineTool.Commit(_active.Context);
-            Canvas.Overlay.Clear();
-            Canvas.InvalidateVisual();
-            OnDocumentEdited(_active);
-            Canvas.Focus();
-            return;
-        }
         if (tool is IPendingCommitTool pending)
         {
             pending.Commit(_active.Context);
             Canvas.Overlay.Clear();
             Canvas.RecomposeAll();
-            OnDocumentEdited(_active);
             UpdateStatus();
-            Canvas.Focus();
-            return;
-        }
-        if (tool is ShapesTool shapesTool)
-        {
-            shapesTool.Commit(_active.Context);
-            Canvas.Overlay.Clear();
-            Canvas.InvalidateVisual();
-            OnDocumentEdited(_active);
             Canvas.Focus();
             return;
         }
         tool.End(_active.Context, new PointerInput(_lastImageX, _lastImageY, PointerButton.Left));
         Canvas.Overlay.Clear();
         Canvas.InvalidateVisual();
-        OnDocumentEdited(_active);
+        UpdateStatus();
     }
 
     /// <summary>
@@ -1153,6 +1063,8 @@ public sealed partial class MainWindow : Window
         if (_active?.ActiveTool is { IsActive: true } tool) tool.Cancel(_active.Context);
         Canvas.Overlay.Clear();
         Canvas.RecomposeAll();
+        if (_active is not null) { SyncSavedState(_active); UpdateTab(_active); UpdateTitle(); }
+        UpdateStatus();
         Canvas.Focus();
     }
 
@@ -1177,14 +1089,17 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     var loaded = await Task.Run(() => ImageIO.Load(file));
-                    loaded.Document.Name = Path.GetFileNameWithoutExtension(file) + " (recovered)";
+                    loaded.Document.Name = RecoveredName(file) + " (recovered)";
                     loaded.Document.FilePath = null;
                     loaded.Document.MarkDirty();
-                    AddLoadedDocument(loaded.Document);
+                    // The file stays this image's autosave until it is saved or closed, so a second crash loses nothing.
+                    AddLoadedDocument(loaded.Document).RecoveryPath = file;
                 }
                 catch (Exception)
                 {
-                    // Ignore unreadable recovery records.
+                    // Keep the damaged file, but do not offer it again at every start.
+                    try { File.Move(file, file + ".unreadable", overwrite: true); }
+                    catch (IOException) { }
                 }
             }
             StatusMessage.Text = "Recovered autosaved documents from the last session.";
@@ -1195,6 +1110,21 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Autosave files are called "name~id.bblx".</summary>
+    private static string RecoveredName(string file)
+    {
+        string name = Path.GetFileNameWithoutExtension(file);
+        int mark = name.LastIndexOf('~');
+        return mark > 0 ? name[..mark] : "Untitled";
+    }
+
+    private static string NewRecoveryPath(Document document)
+    {
+        string name = string.Concat(document.Name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' ? c : '_')).Trim();
+        if (name.Length > 60) name = name[..60];
+        return Path.Combine(App.SettingsService.RecoveryDirectory, $"{(name.Length == 0 ? "Untitled" : name)}~{Guid.NewGuid():N}.bblx");
+    }
+
     private async void RunAutosaveIfDue()
     {
         if (!App.Settings.AutosaveRecovery || _autosaveRunning || _effectPreviewActive) return;
@@ -1203,17 +1133,17 @@ public sealed partial class MainWindow : Window
         _autosaveRunning = true;
         try
         {
-            Directory.CreateDirectory(App.SettingsService.RecoveryDirectory);
-            foreach (var vm in _documents.Where(d => d.Document.IsDirty).ToList())
+            foreach (var vm in _documents.Where(d => d.Document.IsDirty && d.AutosavedVersion != d.Document.Version).ToList())
             {
-                string path = Path.Combine(App.SettingsService.RecoveryDirectory, $"recovery-{Guid.NewGuid():N}.bblx");
-                var document = vm.Document;
-                await Task.Run(() =>
-                {
-                    using var stream = File.Create(path);
-                    new BblxFileType().Write(stream, document, new SaveOptions());
-                });
-                vm.RecoveryPath = path;
+                Directory.CreateDirectory(App.SettingsService.RecoveryDirectory);
+                // One file per image, replaced each time; written from a copy because painting goes on meanwhile.
+                string path = vm.RecoveryPath ??= NewRecoveryPath(vm.Document);
+                int version = vm.Document.Version;
+                using var snapshot = vm.Document.Snapshot();
+                await Task.Run(() => AtomicFile.Write(path, stream => new BblxFileType().Write(stream, snapshot, new SaveOptions())));
+                vm.AutosavedVersion = version;
+                // Saved or closed while the copy was being written: the autosave is out of date already.
+                if (_finalized || !_documents.Contains(vm) || !vm.Document.IsDirty) DeleteRecovery(vm);
             }
         }
         catch (Exception)
@@ -1224,6 +1154,15 @@ public sealed partial class MainWindow : Window
         {
             _autosaveRunning = false;
         }
+    }
+
+    private static void DeleteRecovery(DocumentVm vm)
+    {
+        if (vm.RecoveryPath is not { } path) return;
+        vm.RecoveryPath = null;
+        vm.AutosavedVersion = -1;
+        try { File.Delete(path); }
+        catch (IOException) { }
     }
 
     private void ClearRecovery()

@@ -21,6 +21,7 @@ public sealed class ParameterEffectTests
         ["posterize/LinkLevels"] = "all levels are equal by default",
         ["radial-blur/Quality"] = "the default 2° arc is under a pixel on the test image, so every quality takes two samples",
         ["highlights-shadows/Radius"] = "only shapes the result once Highlights, Shadows or Clarity is non-zero",
+        ["chromatic-aberration/Angle"] = "only used by the \"Along an angle\" direction",
         ["auto-level/Mode"] = "test image has the same range per channel and in luminance",
     };
 

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BitBrush.App.Controls;
 using BitBrush.App.Services;
 using BitBrush.Core;
@@ -12,7 +13,7 @@ namespace BitBrush.App.Dialogs;
 
 internal static class Dlg
 {
-    public static void InitModal(Window w, double width, bool autoHeight = true)
+    public static void InitModal(Window w, double width, bool autoHeight = true, bool focusFirstField = true)
     {
         w.Classes.Add("studio-modal");
         w.Width = width;
@@ -20,6 +21,19 @@ internal static class Dlg
         w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
         if (BrandIconService.WindowIcon is { } windowIcon) w.Icon = windowIcon;
         if (autoHeight) w.SizeToContent = SizeToContent.Height;
+        if (focusFirstField) w.Opened += (_, _) => FocusFirstField(w);
+    }
+
+    /// <summary>Put the keyboard into the first text field, ready to type over it, or else on the default button.</summary>
+    private static void FocusFirstField(Window w)
+    {
+        var controls = w.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToList();
+        if (controls.OfType<TextBox>().FirstOrDefault(t => !t.IsReadOnly) is { } field)
+        {
+            field.Focus();
+            field.SelectAll();
+        }
+        else controls.OfType<Button>().FirstOrDefault(b => b.IsDefault)?.Focus();
     }
 
     public static Button MakeButton(string text, Action click, bool primary = false, bool isCancel = false)
@@ -110,7 +124,8 @@ internal static class Dlg
         },
     };
 
-    public static Control Shell(Control body, Control? leftFooter, params Control[] rightButtons)
+    /// <summary>A dialog with something at the left of the button row. Not an overload of Shell: the first button would bind to it.</summary>
+    public static Control ShellWithLeftFooter(Control body, Control? leftFooter, params Control[] rightButtons)
     {
         var right = new StackPanel
         {
@@ -150,7 +165,7 @@ internal static class Dlg
         return root;
     }
 
-    public static Control Shell(Control body, params Control[] rightButtons) => Shell(body, null, rightButtons);
+    public static Control Shell(Control body, params Control[] rightButtons) => ShellWithLeftFooter(body, null, rightButtons);
 }
 
 public sealed class NewImageDialog : Window
@@ -232,19 +247,8 @@ public sealed class ResizeDialog : Window
         _mode = new ComboBox { ItemsSource = new[] { "By absolute size", "By percentage" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         _resampling = new ComboBox
         {
-            ItemsSource = new[] { "Nearest Neighbor", "Bilinear", "Bicubic", "Bicubic (Smooth)", "Fant", "Lanczos", "Supersampling", "Adaptive (Fast)", "Adaptive (High Quality)" },
-            SelectedIndex = current switch
-            {
-                ResamplingAlgorithm.NearestNeighbor => 0,
-                ResamplingAlgorithm.Bilinear => 1,
-                ResamplingAlgorithm.Bicubic => 2,
-                ResamplingAlgorithm.CubicSmooth => 3,
-                ResamplingAlgorithm.Fant => 4,
-                ResamplingAlgorithm.Lanczos3 => 5,
-                ResamplingAlgorithm.SuperSampling => 6,
-                ResamplingAlgorithm.AdaptiveFast => 7,
-                _ => 8,
-            },
+            ItemsSource = Services.SettingsMapper.ResamplingChoices.Select(c => c.Label).ToArray(),
+            SelectedIndex = Services.SettingsMapper.ResamplingIndex(current),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
 
@@ -318,18 +322,7 @@ public sealed class ResizeDialog : Window
         ? Math.Max(1, (int)Math.Round(_originalHeight * _percent.Value / 100.0))
         : (int)_height.Value;
     public bool GammaCorrect => _gamma.IsChecked == true;
-    public ResamplingAlgorithm Algorithm => _resampling.SelectedIndex switch
-    {
-        0 => ResamplingAlgorithm.NearestNeighbor,
-        1 => ResamplingAlgorithm.Bilinear,
-        2 => ResamplingAlgorithm.Bicubic,
-        3 => ResamplingAlgorithm.CubicSmooth,
-        4 => ResamplingAlgorithm.Fant,
-        5 => ResamplingAlgorithm.Lanczos3,
-        6 => ResamplingAlgorithm.SuperSampling,
-        7 => ResamplingAlgorithm.AdaptiveFast,
-        _ => ResamplingAlgorithm.AdaptiveBestQuality,
-    };
+    public ResamplingAlgorithm Algorithm => Services.SettingsMapper.ResamplingChoices[Math.Max(0, _resampling.SelectedIndex)].Algorithm;
 }
 
 public sealed class CanvasSizeDialog : Window
@@ -419,26 +412,37 @@ public sealed class LayerPropertiesDialog : Window
 {
     private readonly TextBox _name;
     private readonly CheckBox _visible;
+    private readonly CheckBox _locked;
+    private readonly CheckBox _clipped;
+    private readonly LayerBlendMode?[] _modes;
     private readonly StudioTrackSlider _opacity;
     private readonly ComboBox _blend;
+    private readonly StudioNumberStepper _frameDelay;
 
-    public LayerPropertiesDialog(Layer layer)
+    /// <param name="animation">Offer how long the layer is shown when the image is saved as an animation.</param>
+    public LayerPropertiesDialog(ILayerItem item, bool animation = false)
     {
-        Title = "Layer Properties";
+        var layer = item as Layer;
+        Title = layer is null ? "Folder Properties" : "Layer Properties";
         Dlg.InitModal(this, 410);
-        _name = new TextBox { Text = layer.Name, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
-        _visible = new CheckBox { Content = "Layer is visible", IsChecked = layer.Visible, FontSize = 12 };
-        var opacityRow = Dlg.SliderRow("Opacity", layer.Opacity, 0, 255, 1, "0", out _opacity, out var opacityReadout, 110);
-        opacityReadout.Text = $"{layer.Opacity * 100 / 255}%";
+        _name = new TextBox { Text = item.Name, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
+        _visible = new CheckBox { Content = layer is null ? "Folder is visible" : "Layer is visible", IsChecked = item.Visible, FontSize = 12 };
+        _locked = new CheckBox { Content = "Lock transparency: paint only on what is already there", IsChecked = layer?.LockTransparency == true, IsVisible = layer is not null, FontSize = 12 };
+        _clipped = new CheckBox { Content = "Clip to the layer below: show only where that has pixels", IsChecked = layer?.Clipped == true, IsVisible = layer is not null, FontSize = 12 };
+        _frameDelay = Dlg.Stepper(layer?.FrameDelay ?? 0, 0, 60000, 10);
+        ToolTip.SetTip(_frameDelay, "How long the layer is shown as a frame of an animated GIF; 0 uses the time chosen when saving");
+        var opacityRow = Dlg.SliderRow("Opacity", item.Opacity, 0, 255, 1, "0", out _opacity, out var opacityReadout, 110);
+        opacityReadout.Text = $"{(int)Math.Round(item.Opacity * 100 / 255.0)}%";
         _opacity.ValueChanged += v =>
         {
             opacityReadout.Text = $"{(int)Math.Round(v * 100 / 255)}%";
             PreviewChanged?.Invoke();
         };
+        _modes = BlendChoices(item);
         _blend = new ComboBox
         {
-            ItemsSource = Enum.GetValues<LayerBlendMode>().Select(m => m.DisplayName()).ToArray(),
-            SelectedIndex = (int)layer.BlendMode,
+            ItemsSource = _modes.Select(BlendName).ToArray(),
+            SelectedIndex = Array.IndexOf(_modes, layer is null ? ((LayerFolder)item).BlendMode : layer.BlendMode),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         _blend.SelectionChanged += (_, _) => PreviewChanged?.Invoke();
@@ -451,12 +455,15 @@ public sealed class LayerPropertiesDialog : Window
             {
                 Dlg.Section("General",
                     Dlg.FormRow("Name", _name, 110),
-                    _visible),
+                    _visible,
+                    _locked,
+                    _clipped),
                 Dlg.Section("Compositing",
                     Dlg.FormRow("Blend mode", _blend, 110),
                     opacityRow),
             },
         };
+        if (animation && layer is not null) body.Children.Add(Dlg.Section("Animation", Dlg.FormRow("Frame time (ms)", _frameDelay, 110)));
         Content = Dlg.Shell(body,
             Dlg.MakeButton("Cancel", () => Close(false), isCancel: true),
             Dlg.MakeButton("OK", () => Close(true), primary: true));
@@ -465,10 +472,22 @@ public sealed class LayerPropertiesDialog : Window
     /// <summary>Raised whenever visibility, blend mode or opacity changes, so the canvas can preview it live.</summary>
     public event Action? PreviewChanged;
 
-    public string LayerName => string.IsNullOrWhiteSpace(_name.Text) ? "Layer" : _name.Text!;
+    /// <summary>A folder can also pass its layers through, which is null.</summary>
+    internal static LayerBlendMode?[] BlendChoices(ILayerItem item)
+    {
+        var modes = Enum.GetValues<LayerBlendMode>().Select(m => (LayerBlendMode?)m);
+        return (item is LayerFolder ? modes.Prepend(null) : modes).ToArray();
+    }
+
+    internal static string BlendName(LayerBlendMode? mode) => mode?.DisplayName() ?? "Pass Through";
+
+    public string? LayerName => string.IsNullOrWhiteSpace(_name.Text) ? null : _name.Text!.Trim();
+    public bool Clipped => _clipped.IsChecked == true;
     public bool ResultVisible => _visible.IsChecked == true;
+    public bool LockTransparency => _locked.IsChecked == true;
+    public int FrameDelay => (int)Math.Round(_frameDelay.Value);
     public byte ResultOpacity => (byte)Math.Round(_opacity.Value);
-    public LayerBlendMode BlendMode => (LayerBlendMode)_blend.SelectedIndex;
+    public LayerBlendMode? BlendMode => _modes[Math.Max(0, _blend.SelectedIndex)];
 }
 
 public sealed class ColorPickerDialog : Window
@@ -594,7 +613,8 @@ public sealed class ProgressDialog : Window
             Spacing = 12,
             Children = { _status, _bar },
         };
-        Content = Dlg.Shell(body, Dlg.MakeButton("Cancel", () => { _cts.Cancel(); Close(); }, isCancel: true));
+        Content = Dlg.Shell(body, Dlg.MakeButton("Cancel", Close, isCancel: true));
+        Closing += (_, _) => _cts.Cancel(); // also when closed with the window's own button; harmless once finished
     }
 
     public CancellationToken Token => _cts.Token;
@@ -610,7 +630,8 @@ public sealed class ConfirmDialog : Window
 {
     private bool _result;
 
-    public ConfirmDialog(string title, string message, string yes = "OK", string no = "Cancel")
+    /// <param name="preferNo">Enter means <paramref name="no"/>, as Escape does: the other button is only an extra.</param>
+    public ConfirmDialog(string title, string message, string yes = "OK", string no = "Cancel", bool preferNo = false)
     {
         Title = title;
         Dlg.InitModal(this, 430);
@@ -634,9 +655,11 @@ public sealed class ConfirmDialog : Window
             ? new Control[] { Dlg.MakeButton(yes, () => { _result = true; Close(true); }, primary: true, isCancel: true) }
             : new Control[]
             {
-                Dlg.MakeButton(no, () => { _result = false; Close(false); }, isCancel: true),
-                Dlg.MakeButton(yes, () => { _result = true; Close(true); }, primary: true),
+                Dlg.MakeButton(no, () => { _result = false; Close(false); }, primary: preferNo, isCancel: true),
+                Dlg.MakeButton(yes, () => { _result = true; Close(true); }, primary: !preferNo),
             };
+        // The button that Enter presses is the last one.
+        if (preferNo) Array.Reverse(buttons);
         Content = Dlg.Shell(body, buttons);
     }
 
@@ -756,7 +779,7 @@ public sealed class UpdateDialog : Window
         }
 
         Control? skip = offerSkip ? Dlg.MakeButton("Skip This Version", () => Close(UpdateChoice.Skip)) : null;
-        Content = Dlg.Shell(body, skip,
+        Content = Dlg.ShellWithLeftFooter(body, skip,
             Dlg.MakeButton("Later", () => Close(UpdateChoice.Later), isCancel: true),
             Dlg.MakeButton("Open Release Page", () => Close(UpdateChoice.Download), primary: true));
     }

@@ -50,7 +50,7 @@ public sealed class InteractiveEffectDialog : Window
         _session.Configure(_config);
 
         Title = string.IsNullOrWhiteSpace(_layout.Title) ? effect.Name : _layout.Title;
-        Dlg.InitModal(this, 1040, autoHeight: false);
+        Dlg.InitModal(this, 1040, autoHeight: false, focusFirstField: false); // a focused text box would take the tool shortcuts
         Height = 720;
         MinWidth = 760;
         MinHeight = 540;

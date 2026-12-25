@@ -45,6 +45,27 @@ public sealed class CanvasPlacementTests
     }
 
     [Fact]
+    public void ZoomToWindow_EnlargesASmallImage_OnlyWhenAsked()
+    {
+        Headless.Run(() =>
+        {
+            var window = ShowWindow();
+            var canvas = Field<CanvasControl>(window, "Canvas");
+            canvas.SetDocument(new BitBrush.Core.Document(32, 24));
+            canvas.ZoomToWindow();
+            Assert.Equal(1, canvas.Zoom);
+            canvas.ZoomToWindow(enlarge: true);
+            Assert.True(canvas.Zoom > 4);
+            Assert.Equal(Math.Floor(canvas.Zoom), canvas.Zoom);
+            Assert.True(32 * canvas.Zoom <= canvas.Bounds.Width && 24 * canvas.Zoom <= canvas.Bounds.Height);
+            canvas.SetDocument(new BitBrush.Core.Document(9000, 100));
+            canvas.ZoomToWindow(enlarge: true);
+            Assert.True(canvas.Zoom < 1);
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void NewImageDialog_StartsFromTheSettingsDefaults()
     {
         Headless.Run(() =>
