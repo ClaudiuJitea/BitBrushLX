@@ -4,19 +4,22 @@
 
 # BitBrushLX
 
-**A fast, friendly image editor built for Linux.**
+**A full-featured image editor for Linux that stays easy to use.**
 
-Layers, selections, painting and pixel-art tools, and more than 150 effects with live preview.<br>
-One package, no account, free and open source.
+Paint, retouch photos, compose with layers and draw pixel art,<br>
+with more than 170 effects and adjustments. Free, open source and no account.
 
 [![Release](https://img.shields.io/github/v/release/ClaudiuJitea/BitBrushLX?include_prereleases&label=release&color=3b82f6)](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest)
+[![Tests](https://github.com/ClaudiuJitea/BitBrushLX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ClaudiuJitea/BitBrushLX/actions/workflows/tests.yml)
 [![Downloads](https://img.shields.io/github/downloads/ClaudiuJitea/BitBrushLX/total?label=downloads&color=3b82f6)](https://github.com/ClaudiuJitea/BitBrushLX/releases)
 ![Platform](https://img.shields.io/badge/platform-Linux%20x64-informational)
-![.NET](https://img.shields.io/badge/.NET-10-512BD4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[**Download**](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest) ·
+### [Download for Linux](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest)
+
 [Features](#features) ·
+[Install](#install) ·
+[File formats](#file-formats) ·
 [Shortcuts](#keyboard-shortcuts) ·
 [Build from source](#build-from-source) ·
 [Report a bug](https://github.com/ClaudiuJitea/BitBrushLX/issues)
@@ -25,16 +28,30 @@ One package, no account, free and open source.
 
 </div>
 
-## Why BitBrushLX
+## Highlights
 
-- **Easy to pick up.** Tools on the left, their options on top, and colors, layers and history on the right.
-- **See it before you apply it.** Effects preview on your actual image at full resolution and render in the background, so you can cancel at any time.
-- **Your work is protected.** Saves never leave a half-written file, crash recovery is automatic, and the history panel takes you back to any step.
-- **Everything is included.** The package bundles the .NET runtime and a pack of 106 extra effects and tools.
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>Real layer work</b><br>Folders, masks, clipping, transparency lock and 14 blend modes.</td>
+    <td width="33%" valign="top"><b>Expressive brushes</b><br>Brush tips, your own tips, pen pressure, smoothing and symmetry.</td>
+    <td width="33%" valign="top"><b>Text stays text</b><br>Click a text at any time to change its words, font or color.</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Live effects</b><br>Previews on your actual image at full resolution. Cancel at any time.</td>
+    <td valign="top"><b>Pixel art</b><br>Pixel-perfect pencil, even lines, pixel grid and animated GIFs.</td>
+    <td valign="top"><b>Your work is safe</b><br>Automatic crash recovery, and a history that jumps to any step.</td>
+  </tr>
+</table>
+
+### New in 0.3
+
+Layer folders, masks and clipping · editable text · brush tips and symmetry · guides and snapping · skew, distort and
+perspective · animated GIFs · a Plugins window · command search with `Ctrl+E`.
+[Read the full release notes](https://github.com/ClaudiuJitea/BitBrushLX/releases/tag/v0.3.0)
 
 ## Install
 
-For Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin OS and other Debian-based systems (64-bit Intel/AMD).
+BitBrushLX comes as one package for Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin OS and other Debian-based systems (64-bit Intel/AMD).
 
 1. Download `bitbrushlx_0.3.0_amd64.deb` from the [latest release](https://github.com/ClaudiuJitea/BitBrushLX/releases/latest).
 2. Double-click the file and choose **Install**.
@@ -54,51 +71,48 @@ On another distribution, [build from source](#build-from-source) or use the AppI
 
 ## Features
 
-### Paint and draw
-
-- Paintbrush, eraser, paint bucket, clone stamp, recolor and color picker, with pen pressure support
-- Brush tips such as chalk, splatter and calligraphy, or your own from any picture or selection
-- Symmetry that mirrors every stroke or repeats it around the center, up to 32 times
-- Smoothing for steady brush strokes, and `Shift`+click for a straight line from the last one
-- Gradients in 7 types and 3 repeat modes, lines and curves with dashes and caps, 16 shapes, and text
-- Gradients, shapes, lines, text and pasted images stay adjustable until you press `Enter`
-- Text stays text: click it with the Text tool at any time to change the words, font or color
-- Move, resize, rotate, skew and distort pixels, or pull them into perspective
-- Guides from the rulers that selections, shapes and moved pixels snap to
-- Rectangle, ellipse, lasso and magic-wand selections that you can add, subtract, intersect or invert, and then
-  expand, contract, feather or turn into a border; with a fixed ratio or size when you need one
-- Your own swatches: edit them in place, or open GIMP and Paint.NET palettes
-
-### Pixel art
-
-- Hard-edged pencil from 1 to 64 px with a square or round tip
-- Pixel-perfect mode removes the extra corner pixels from freehand lines
-- Hold `Shift` for straight lines with even steps, or `Shift`+click to join to the last point
-- Auto-erase, a pixel grid and zoom up to 3200%
-
-<img src="docs/screenshots/pixel-art.png" alt="Drawing a mushroom sprite with the pencil tool and its pixel-perfect option" width="100%">
-
-### Layers and history
-
-- Layers with opacity and 14 blend modes right in the panel, drag-to-reorder, merge, duplicate, flip and rotate
-- Layer folders, also inside each other, that are moved, hidden, faded, blended and merged as one
-- Layer masks hide parts of a layer without erasing them, and can be painted on like any picture
-- Clip a layer to the one below it, so that shading and color stay inside its outline
-- Lock a layer's transparency to recolor what is there without painting over its edges
-- Copy a selection straight to its own layer, or select everything a layer contains
-- Several images open at once in tabs, with a marker for unsaved changes
-- A history panel that jumps to any step; large steps move to disk instead of filling memory
+### Layers
 
 <img src="docs/screenshots/layers.png" alt="A landscape in layer folders: a title on its own layer, a forest that fades out through a mask, and evening light clipped to the mountains" width="100%">
 
+- **Folders**, also inside each other: move, hide, fade, blend, duplicate or merge everything in them as one
+- **Masks** hide parts of a layer without erasing them, and can be painted on like any picture
+- **Clipping** keeps shading and color inside the outline of the layer below
+- **Transparency lock** recolors what is there without painting over its edges
+- **14 blend modes** and opacity right in the panel; select several layers to group, merge or drag them together
+- **Layer via copy** (`Ctrl+J`) puts a selection on a layer of its own
+
+### Painting and drawing
+
+- **Brush tips** such as chalk, splatter and calligraphy, or your own from any picture or selection
+- **Symmetry** mirrors every stroke, or repeats it around the center up to 32 times
+- **Steady lines** with smoothing, and `Shift`+click for a straight line from the last stroke
+- **16 shapes, lines and curves**, with dashes, caps, opacity and blend modes
+- **Gradients** in 7 types and 3 repeat modes
+- **Clone stamp, recolor, paint bucket and eraser**, with pen pressure for the brushes
+- **Swatches** you can edit in place, and GIMP and Paint.NET palettes
+
+Shapes, lines, gradients, text and pasted images stay adjustable until you press `Enter`.
+
+### Selecting and transforming
+
+- **Rectangle, ellipse, lasso and magic wand** selections that add, subtract, intersect or invert
+- **Refine** a selection: expand, contract, feather or turn it into a border
+- **Move, resize, rotate, skew, distort** or pull pixels into perspective
+- **Guides** dragged from the rulers, with snapping for selections, shapes and moved pixels
+- **Fixed ratio or size** for exact crops
+
 ### Effects and adjustments
 
-- **17 adjustments**, including Curves, Levels, Hue / Saturation, Vibrance, Channel Mixer and Highlights / Shadows
-- **53 effects**, from Gaussian Blur and High Pass to Tilt-Shift, Oil Painting and Clouds
-- **106 more in the bundled [plugin pack](PluginsBitBrushLX)**, including Liquify, Smudge, Grid Warp, Drop Shadow,
-  text effects and the full BoltBait collection
-- Menus sorted by what you want to do: Blur, Sharpen and Repair, Photo, Artistic, Distort, Object, Render, Text and more
-- Press `Ctrl+E` and type a few letters to find any effect or command
+| Included | For example |
+|---|---|
+| **17 adjustments** | Curves, Levels, Hue / Saturation, Vibrance, Channel Mixer, Highlights / Shadows and more |
+| **53 effects** | Gaussian Blur, High Pass, Tilt-Shift, Oil Painting, Clouds and more |
+| **106 plugin effects** | Liquify, Smudge, Grid Warp, Drop Shadow, text effects and the full BoltBait collection, all in the bundled [plugin pack](PluginsBitBrushLX) |
+
+Menus are sorted by what you want to do, and `Ctrl+E` finds any effect or command by name.
+
+<img src="docs/screenshots/effect-liquify.png" alt="Pushing mountain peaks upward in the Liquify window" width="100%">
 
 <table>
   <tr>
@@ -114,15 +128,26 @@ On another distribution, [build from source](#build-from-source) or use the AppI
     <td align="center"><img src="docs/screenshots/plugins.png" alt="Plugins window listing the bundled plugins"></td>
   </tr>
   <tr>
-    <td align="center"><b>Find Command</b> (<code>Ctrl+E</code>) for every effect and menu command</td>
+    <td align="center"><b>Find Command</b> for every effect and menu command</td>
     <td align="center"><b>Plugins</b> can be searched, switched off and added</td>
   </tr>
 </table>
 
-### At home on Linux
+### Pixel art
 
-- Dark, light and system themes, with HiDPI scaling
-- Opens images from your file manager and keeps its settings in `~/.config/BitBrushLX`
+<img src="docs/screenshots/pixel-art.png" alt="Drawing a mushroom sprite with the pencil tool and its pixel-perfect option" width="100%">
+
+- **Hard-edged pencil** from 1 to 64 px with a square or round tip
+- **Pixel-perfect mode** removes the extra corner pixels from freehand lines
+- **Even lines** with `Shift`, auto-erase, a pixel grid and zoom up to 3200%
+- **Animated GIFs** with a layer or folder for every frame, frame times and a preview
+
+### At home on your desktop
+
+- **Dark, light and system themes**, with HiDPI scaling
+- **Several images at once** in tabs, with a marker for unsaved changes
+- **Safe saving** that never leaves a half-written file
+- **Private**: settings, recovery copies and the error log stay on your computer
 
 <img src="docs/screenshots/light.png" alt="BitBrushLX in the light theme" width="100%">
 
@@ -141,6 +166,11 @@ of it. PNG, JPEG, TIFF and BMP keep the resolution in DPI.
 
 ## Keyboard shortcuts
 
+Press `F1` in the app for the full list. `S` and `O` cycle through the tools that share the key.
+
+<details>
+<summary><b>Show the most useful shortcuts</b></summary>
+
 | Tools | Key | | Editing | Keys |
 |---|---|---|---|---|
 | Paintbrush / Pencil / Eraser | `B` / `P` / `E` | | New / Open / Save | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` |
@@ -158,11 +188,11 @@ of it. PNG, JPEG, TIFF and BMP keep the resolution in DPI.
 | Nudge by 1 px / 10 px | arrows / `Shift`+arrows | | Repeat last effect | `Ctrl+F` |
 | Distort / Perspective (Move pixels) | `Ctrl` / `Ctrl+Shift`+drag a corner | | Skew (Move pixels) | `Ctrl`+drag an edge |
 
-`S` and `O` cycle through the tools that share the key. Press `F1` in the app for the full list.
+</details>
 
 ## Build from source
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+BitBrushLX is written in C# with Avalonia. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
 git clone https://github.com/ClaudiuJitea/BitBrushLX.git
